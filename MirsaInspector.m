@@ -59,13 +59,14 @@ static void MIHook(Class cls, SEL original, SEL replacement) {
     if(!m || !n) return;
     // Each concrete session class receives its own original alias, avoiding mutation of its superclass.
     IMP originalIMP=method_getImplementation(m);
+    IMP replacementIMP=method_getImplementation(n);
     if(originalIMP==method_getImplementation(n)) return;
     if(!class_addMethod(cls,replacement,originalIMP,method_getTypeEncoding(m))) {
         // Base category already owns this alias.
         if(cls!=NSURLSession.class) return;
         class_replaceMethod(cls,replacement,originalIMP,method_getTypeEncoding(m));
     }
-    class_replaceMethod(cls,original,method_getImplementation(n),method_getTypeEncoding(m));
+    class_replaceMethod(cls,original,replacementIMP,method_getTypeEncoding(m));
 }
 static NSDictionary *MIClass(Class cls) {
     NSMutableDictionary *d=[@{@"class":NSStringFromClass(cls),@"superclass":NSStringFromClass(class_getSuperclass(cls)) ?: @""} mutableCopy];
@@ -87,7 +88,7 @@ static NSDictionary *MIView(UIView *v,NSUInteger depth,NSUInteger *nodes,BOOL pr
     BOOL editable=privateAncestor || [v isKindOfClass:UITextField.class] || [v isKindOfClass:UITextView.class];
     NSMutableDictionary *d=[@{@"class":NSStringFromClass(v.class),@"frame":NSStringFromCGRect(v.frame),@"hidden":@(v.hidden),@"alpha":@(v.alpha)} mutableCopy];
     d[@"accessibilityLabel"]=editable?@"[editable redacted]":MIText(v.accessibilityLabel);
-    d[@"text"]=editable?@"[editable redacted]":([v isKindOfClass:UILabel.class]?MIText(((UILabel *)v).text):@"");
+    d[@"text"]=editable?@"[editable redacted]":([v isKindOfClass:UILabel.class]?MIText(((UILabel *)v).text):([v isKindOfClass:UIButton.class]?MIText(((UIButton *)v).currentTitle):@""));
     NSMutableArray *children=[NSMutableArray array];
     for(UIView *sub in v.subviews) {if(*nodes>=MIMaxNodes){d[@"truncated"]=@YES;break;} [children addObject:MIView(sub,depth+1,nodes,editable)];}
     d[@"subviews"]=children; return d;
@@ -176,8 +177,8 @@ static NSArray<UIWindow *> *MIWindows(void) {
 __attribute__((constructor)) static void MIStart(void) {
     @autoreleasepool {
         if(![NSBundle.mainBundle.bundleIdentifier.lowercaseString containsString:@"tiktok"] &&
-           ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.zhiliaoapp.musically"] &&
-           ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.ss.iphone.ugc.Aweme"])return;
+           ![NSBundle.mainBundle.bundleIdentifier hasPrefix:@"com.zhiliaoapp.musically"] &&
+           ![NSBundle.mainBundle.bundleIdentifier hasPrefix:@"com.ss.iphone.ugc.Aweme"])return;
         MILock=[NSObject new];MIRequests=[NSMutableArray array];MIHooked=[NSMutableSet set];
         // Hook concrete session class before base; collect actual IMPs before any base mutation.
         Class concrete=[NSURLSession.sharedSession class];
