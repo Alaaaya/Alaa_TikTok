@@ -18,7 +18,7 @@ jobs:
             xcrun --sdk iphoneos clang -arch "$ARCH" -isysroot "$SDK" -miphoneos-version-min=15.0 -fobjc-arc -fmodules -Wall -Wextra -Werror -Wno-unused-parameter -Wno-deprecated-declarations -dynamiclib MirsaInspector.m -framework UIKit -framework Foundation -install_name @rpath/MirsaInspector.dylib -o "inspector-out/$ARCH.dylib"
           done
           xcrun lipo -create inspector-out/arm64.dylib inspector-out/arm64e.dylib -output inspector-out/MirsaInspector.dylib
-          xcrun lipo -verify_arch arm64 arm64e inspector-out/MirsaInspector.dylib
+          xcrun lipo inspector-out/MirsaInspector.dylib -verify_arch arm64 arm64e
           xcrun lipo -info inspector-out/MirsaInspector.dylib | tee inspector-out/architectures.txt
           codesign --force --sign - inspector-out/MirsaInspector.dylib
           codesign --verify --verbose inspector-out/MirsaInspector.dylib
