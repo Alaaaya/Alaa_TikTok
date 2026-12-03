@@ -1,5 +1,8 @@
 // Real UIKit actions, nested native labels and real AVPlayer public state.
 {
+    // Legacy Joker dock fixture must explicitly select the non-native-glass
+    // renderer. The native renderer now owns style 0 and is tested separately.
+    id priorGlassStyle=[D() objectForKey:kPrefStyle];[D() setInteger:1 forKey:kPrefStyle];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"tt122.position.9156"];
     [tab removeFromSuperview];
     banner.text=@"Joker 59 simulator TEST DATA\nNative controls fixture, NOT real TikTok";
@@ -104,5 +107,6 @@
     Check(CGAffineTransformIsIdentity(fr.transform) && avatar.alpha==1 && music.alpha==1 && follow.userInteractionEnabled,@"59 default restores rail geometry avatar follow music");
     ShotView(self.window,@"59-restored-default");
     [active pause];[inactive pause];[fake removeFromSuperview];[dock removeFromSuperview];[pv removeFromSuperview];[off removeFromSuperview];
+    if(priorGlassStyle)[D() setObject:priorGlassStyle forKey:kPrefStyle];else[D() removeObjectForKey:kPrefStyle];
     NSLog(@"PASS 59 native dock actions and labels, real AVPlayer rate/mute readback, offscreen rejection, full rail collapse, eye independence, default restoration");
 }
