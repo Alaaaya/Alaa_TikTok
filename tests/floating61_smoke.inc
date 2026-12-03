@@ -34,6 +34,11 @@
     CGPoint rotated=[hub clamp:CGPointMake([saved[@"x"] doubleValue]*hub.overlay.bounds.size.width,[saved[@"y"] doubleValue]*hub.overlay.bounds.size.height) view:eye];
     Check(CGSizeEqualToSize(hub.placedSize,self.window.bounds.size)&&hypot(eye.center.x-rotated.x,eye.center.y-rotated.y)<.01,@"61 real refresh layout repositions normalized drag after UIKit autoresizes overlay");
     self.window.frame=windowPortrait;hub.overlay.frame=self.window.bounds;[hub layoutFloatingInWindow:self.window];
+    // Same-size relayout must recover a download arrow displaced below the dock.
+    download.center=CGPointMake(-20,self.window.bounds.size.height+40);
+    [hub layoutFloatingInWindow:self.window];
+    Check(CGRectGetMinX(download.frame)>=0&&CGRectGetMaxY(download.frame)<self.window.bounds.size.height-self.window.safeAreaInsets.bottom-60,@"66 misplaced owned download arrow recovers above dock on same-size relayout");
+    taps=hub.tapCount;[download sendActionsForControlEvents:UIControlEventTouchDown];[download sendActionsForControlEvents:UIControlEventTouchUpInside];Check(hub.tapCount==taps+1,@"66 recovered download tool keeps its native action");
     [eye sendActionsForControlEvents:UIControlEventTouchDown];pan.fixtureState=UIGestureRecognizerStateBegan;pan.fixtureDelta=CGPointMake(2,2);[hub pan:pan];pan.fixtureState=UIGestureRecognizerStateEnded;[hub pan:pan];Check(!hub.dragExceeded,@"61 sub8pt translation is not a drag");
     [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
     [hub place:download y:210];eye.center=CGPointMake(40,280);ShotView(self.window,@"61-floating-main-feed");

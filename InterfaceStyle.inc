@@ -627,6 +627,7 @@ static void JKInstaPass(UIView *v,BOOL on,NSUInteger depth){
         // attributedText getter/setter signatures before messaging it (YYLabel-like).
         JKCaptionApply(v,on&&JKAlaa());
     }
+    AG66CaptionApply(v);
     if([n isEqualToString:@"TTKTabBar"])AG66Apply(v);
     if(depth<80 && JKNodes<8000)for(UIView *c in [v.subviews copy])JKInstaPass(c,on,depth+1);
     if(JK61ActualBar(v))JK61BarApply(v);

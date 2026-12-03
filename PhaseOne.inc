@@ -337,6 +337,14 @@ static UIView *TT122Material(CGRect frame) {
         [self place:self.eyeButton y:window.bounds.size.height*.42+64];
         [self place:self.progressButton y:window.bounds.size.height*.42+128];
     }
+    // Same-size host relayout/RTL swizzles can move owned buttons after placement.
+    // Validate all three actual frames, without resetting a valid dragged position.
+    if(!self.dragging)for(UIView *tool in @[self.downloadButton?:[NSNull null],self.eyeButton?:[NSNull null],self.progressButton?:[NSNull null]]) {
+        if(![tool isKindOfClass:UIView.class])continue;
+        CGPoint p=[self clamp:tool.center view:tool];
+        if(!isfinite(tool.center.x)||!isfinite(tool.center.y))p=[self clamp:CGPointMake(40,window.bounds.size.height*.42) view:tool];
+        if(!CGPointEqualToPoint(p,tool.center))tool.center=p;
+    }
 }
 - (void)refresh {
     UIWindow *window = nil;

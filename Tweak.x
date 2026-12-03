@@ -1291,6 +1291,16 @@ static void TT122Recover(void);
 %hook TTKTabBar
 - (void)layoutSubviews { AG66Restore((UIView *)self); %orig; AG66Apply((UIView *)self); }
 %end
+// Restore before native relayout so reused feed cells own their fresh paint.
+%hook TTKFeedInteractionRootView
+- (void)layoutSubviews { AG66CaptionRestore((UIView *)self); %orig; AG66CaptionApply((UIView *)self); }
+%end
+%hook TTKFeedInteractionMainView
+- (void)layoutSubviews { AG66CaptionRestore((UIView *)self); %orig; AG66CaptionApply((UIView *)self); }
+%end
+%hook TTKFeedInteractionBackgroundView
+- (void)layoutSubviews { AG66CaptionRestore((UIView *)self); %orig; AG66CaptionApply((UIView *)self); }
+%end
 #include "HierarchyDump.inc"
 #include "AutoCapture64.inc"
 #include "ReactionObserver.inc"

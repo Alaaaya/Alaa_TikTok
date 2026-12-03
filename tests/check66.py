@@ -9,3 +9,10 @@ assert 'JK59Dock(v,al && !(TTGEnabled() && TTGStyle()==0))' in i
 assert 'TTKFakeTabBar' in t[t.index('- (void)ttg_applyGlass {'):][:900]
 assert 'AG66Apply(v)' in i
 print('PASS Apple native glass source guards, observed real controls, reversible ownership, fake-bar exclusion, no synthetic taps')
+
+for token in ['AG66BarBackdrop','AG66BarLayers','AG66CaptionApply','AG66CaptionRestore','AG66BottomRect','depth>8','depth>6','TTKFeedInteractionBackgroundView','l.delegate isKindOfClass:UIView.class']:
+ assert token in s,token
+assert 'AG66CaptionApply(v)' in i
+assert 'Same-size host relayout' in Path('PhaseOne.inc').read_text()
+assert 'glass.tag=0x61A55' in s
+print('PASS 66 generic paint/layers and lower-caption-only ownership, bounded traversal, same-size arrow repair')

@@ -140,10 +140,18 @@ static void AG66Fixture(UIWindow *window) {
         b.frame=CGRectMake(j*78,0,78,49);[b setTitle:@"native" forState:UIControlStateNormal];
         [bar addSubview:b];[buttons addObject:b];
     }
+    // Generic native paint and non-view layers were missed by class-only hiding.
+    UIView *generic=[[UIView alloc] initWithFrame:bar.bounds];generic.backgroundColor=UIColor.greenColor;
+    UIView *nested=[[UIView alloc] initWithFrame:bar.bounds];nested.backgroundColor=UIColor.brownColor;
+    [generic addSubview:nested];[bar insertSubview:generic atIndex:0];
+    CAGradientLayer *barShadow=[CAGradientLayer layer];barShadow.frame=CGRectMake(0,-24,390,24);barShadow.opacity=.7;
+    barShadow.colors=@[(id)UIColor.clearColor.CGColor,(id)UIColor.blackColor.CGColor];[bar.layer addSublayer:barShadow];
+    bar.layer.shadowOpacity=.6;
     [window addSubview:bar];NSUInteger originalCount=bar.subviews.count;AG66Apply(bar);
     UIVisualEffectView *glass=objc_getAssociatedObject(bar,AG66GlassKey);
     Check(glass&&glass.superview==bar&&glass.alpha==1&&!glass.userInteractionEnabled,@"66 inert native material installed");
     Check(native.alpha==0&&bar.subviews.count==originalCount+1,@"66 original backdrop hidden once");
+    Check(generic.layer.backgroundColor==NULL&&nested.layer.backgroundColor==NULL&&barShadow.opacity==0&&bar.layer.shadowOpacity==0,@"66 generic nested paint and above-bar layer shadow suppressed");
     for(NSUInteger n=0;n<100;n++)AG66Apply(bar);
     Check(objc_getAssociatedObject(bar,AG66GlassKey)==glass&&glass.alpha==1&&bar.subviews.count==originalCount+1,@"66 repeat layout reuses one visible effect");
     for(UIButton *b in buttons){
@@ -154,6 +162,22 @@ static void AG66Fixture(UIWindow *window) {
     [D() setBool:NO forKey:kPrefEnabled];AG66Apply(bar);
     Check(glass.superview==nil&&native.alpha==1&&bar.clipsToBounds&&[bar.backgroundColor isEqual:UIColor.redColor],@"66 disable restores native paint");
     for(NSUInteger j=0;j<5;j++)Check(CGRectEqualToRect(((UIView *)buttons[j]).frame,CGRectMake(j*78,0,78,49)),@"66 disable restores original geometry");
+    Check([generic.backgroundColor isEqual:UIColor.greenColor]&&[nested.backgroundColor isEqual:UIColor.brownColor]&&fabs(barShadow.opacity-.7)<.001&&fabs(bar.layer.shadowOpacity-.6)<.001,@"66 disable restores exact container and shadow paint");
+    Class scopeClass=NSClassFromString(@"TTKFeedInteractionMainView");
+    if(!scopeClass){scopeClass=objc_allocateClassPair(UIView.class,"TTKFeedInteractionMainView",0);objc_registerClassPair(scopeClass);}
+    UIView *scope=[[scopeClass alloc] initWithFrame:CGRectMake(0,0,390,700)];[window addSubview:scope];
+    UILabel *caption=[[UILabel alloc] initWithFrame:CGRectMake(12,625,300,50)];caption.text=@"Aburob وصف الفيديو";[scope addSubview:caption];
+    UIView *player=[[UIView alloc] initWithFrame:scope.bounds];player.backgroundColor=UIColor.blueColor;[scope insertSubview:player atIndex:0];
+    CAGradientLayer *captionGradient=[CAGradientLayer layer];captionGradient.frame=CGRectMake(0,580,390,120);
+    captionGradient.colors=@[(id)UIColor.clearColor.CGColor,(id)UIColor.blackColor.CGColor];[scope.layer addSublayer:captionGradient];
+    CAGradientLayer *topGradient=[CAGradientLayer layer];topGradient.frame=CGRectMake(0,0,390,100);topGradient.colors=captionGradient.colors;[scope.layer addSublayer:topGradient];
+    CAGradientLayer *mediaGradient=[CAGradientLayer layer];mediaGradient.frame=captionGradient.frame;mediaGradient.colors=captionGradient.colors;[player.layer addSublayer:mediaGradient];
+    [D() setBool:YES forKey:kPrefEnabled];
+    for(NSUInteger pass=0;pass<100;pass++)AG66CaptionApply(scope);
+    Check(captionGradient.opacity==0&&topGradient.opacity==1&&mediaGradient.opacity==1,@"66 caption gradient removed completely, top gradient and media layer untouched");
+    Check(caption.alpha==1&&[caption.text isEqual:@"Aburob وصف الفيديو"]&&[player.backgroundColor isEqual:UIColor.blueColor],@"66 original caption text and video surface preserved");
+    [D() setBool:NO forKey:kPrefEnabled];AG66CaptionApply(scope);Check(captionGradient.opacity==1,@"66 disabling restores caption gradient");
+    [scope removeFromSuperview];
     [bar removeFromSuperview];
     for(NSString *key in keys){if(old[key]==NSNull.null)[D() removeObjectForKey:key];else[D() setObject:old[key] forKey:key];}
     NSLog(@"PASS 66 real UIKit glass reuse, 5 original native controls, hit-testing and reversible geometry");
@@ -169,6 +193,17 @@ static void AG66Fixture(UIWindow *window) {
     [self.window.layer insertSublayer:backdrop atIndex:0];
     TTGSettingsController *vc=[TTGSettingsController new];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
     AG66Fixture(self.window);
+    if([NSProcessInfo.processInfo.arguments containsObject:@"--glass-only"]){
+        TT122Hub *hub=[TT122Hub new];hub.overlay=[[TT122Passthrough alloc] initWithFrame:self.window.bounds];[self.window addSubview:hub.overlay];
+        UIButton *arrow=[hub floating:@"arrow.down" tag:1221];[hub.overlay addSubview:arrow];hub.downloadButton=arrow;
+        [hub layoutFloatingInWindow:self.window];arrow.center=CGPointMake(-20,self.window.bounds.size.height+40);
+        [hub layoutFloatingInWindow:self.window];
+        Check(CGRectGetMinX(arrow.frame)>=0&&CGRectGetMaxY(arrow.frame)<self.window.bounds.size.height-self.window.safeAreaInsets.bottom-60,@"66 same-size refresh repairs owned download arrow below native capsule");
+        NSInteger taps=hub.tapCount;[arrow sendActionsForControlEvents:UIControlEventTouchDown];[arrow sendActionsForControlEvents:UIControlEventTouchUpInside];Check(hub.tapCount==taps+1,@"66 repaired arrow retains original download action");
+        NSLog(@"PASS 66 owned arrow same-size repair and unchanged native action");
+        ShotView(self.window,@"66-targeted-fixture");
+        NSLog(@"PASS UIKit glass/caption/arrow targeted smoke");exit(0);
+    }
     // Prime real AVPlayers before entering the long main-queue fixture block.
     // AVFoundation's main-queue readiness callbacks cannot drain reentrantly
     // from runUntilDate inside that same block.

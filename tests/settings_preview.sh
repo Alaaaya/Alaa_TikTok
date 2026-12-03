@@ -47,7 +47,7 @@ capture_fixture() {
 }
 trap capture_fixture EXIT
 set +e
-xcrun simctl launch --console "$UDID" test.joker.preview 2>&1 | tee /tmp/joker-preview.log
+xcrun simctl launch --console "$UDID" test.joker.preview "$@" 2>&1 | tee /tmp/joker-preview.log
 LAUNCH_STATUS=${PIPESTATUS[0]}
 set -e
 capture_fixture
@@ -57,7 +57,11 @@ if [ "$LAUNCH_STATUS" -ne 0 ]; then
   exit "$LAUNCH_STATUS"
 fi
 ! grep -q 'FAIL ' /tmp/joker-preview.log
-grep -q 'PASS UIKit grid/category/back/layout/art persistence smoke' /tmp/joker-preview.log
+if [ "${1:-}" = '--glass-only' ]; then
+  grep -q 'PASS UIKit glass/caption/arrow targeted smoke' /tmp/joker-preview.log
+else
+  grep -q 'PASS UIKit grid/category/back/layout/art persistence smoke' /tmp/joker-preview.log
+fi
 CONTAINER=$(xcrun simctl get_app_container "$UDID" test.joker.preview data)
 mkdir -p settings-shots
 cp "$CONTAINER/Documents/shots/"*.png settings-shots/
