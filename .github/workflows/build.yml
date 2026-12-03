@@ -46,6 +46,11 @@ jobs:
           codesign --verify --verbose out/Alaa_TikTok.dylib
           shasum -a 256 out/Alaa_TikTok.dylib | tee out/SHA256.txt
           ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Alaa_TikTok
+          path: out/
       - name: Media pipeline smoke tests
         run: |
           clang -fobjc-arc -Wno-deprecated-declarations -framework Foundation -framework AVFoundation -framework CoreVideo -framework CoreMedia tests/media_smoke.m -o /tmp/alaa-media-test
@@ -57,7 +62,3 @@ jobs:
         with:
           name: Joker-settings-preview
           path: settings-shots/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Alaa_TikTok
-          path: out/
