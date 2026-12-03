@@ -1,59 +1,31 @@
-name: Build Alaa_TikTok
+name: Build Mirsa Inspector
 on:
-  push:
-    branches: [main, tiktok-glass]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/checkout@v4
-        with:
-          repository: theos/theos
-          path: theos
-          submodules: recursive
-      - name: Source regression guards
+      - name: Compile universal iOS dylib
+        shell: bash
         run: |
-          python3 tests/check_phase_one.py
-          python3 tests/check_lifecycle.py
-          python3 tests/check_later_features.py
-          python3 tests/check_settings.py
-          python3 tests/check_packs.py
-          python3 tests/check_reactions.py
-      - name: Tools
-        run: brew install ldid make dpkg
-      - name: Build
-        env:
-          THEOS: ${{ github.workspace }}/theos
-        run: |
-          gmake package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
-          mkdir -p out
-          cp packages/*.deb out/
-          cp .theos/obj/Alaa_TikTok.dylib out/ || find .theos -name 'Alaa_TikTok.dylib' -exec cp {} out/ \;
-          ls -la out
-      - name: Media pipeline smoke tests
-        run: |
-          clang -fobjc-arc -Wno-deprecated-declarations -framework Foundation -framework AVFoundation -framework CoreVideo -framework CoreMedia tests/media_smoke.m -o /tmp/alaa-media-test
-          /tmp/alaa-media-test
-      - name: UIKit category and custom-art smoke
-        run: bash tests/settings_preview.sh
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          mkdir -p inspector-out
+          for ARCH in arm64 arm64e; do
+            xcrun --sdk iphoneos clang -arch "$ARCH" -isysroot "$SDK" -miphoneos-version-min=15.0 -fobjc-arc -fmodules -Wall -Wextra -Werror -Wno-unused-parameter -Wno-deprecated-declarations -dynamiclib MirsaInspector.m -framework UIKit -framework Foundation -install_name @rpath/MirsaInspector.dylib -o "inspector-out/$ARCH.dylib"
+          done
+          xcrun lipo -create inspector-out/arm64.dylib inspector-out/arm64e.dylib -output inspector-out/MirsaInspector.dylib
+          xcrun lipo -verify_arch arm64 arm64e inspector-out/MirsaInspector.dylib
+          xcrun lipo -info inspector-out/MirsaInspector.dylib | tee inspector-out/architectures.txt
+          codesign --force --sign - inspector-out/MirsaInspector.dylib
+          codesign --verify --verbose inspector-out/MirsaInspector.dylib
+          shasum -a 256 inspector-out/MirsaInspector.dylib | tee inspector-out/SHA256.txt
+          file inspector-out/MirsaInspector.dylib
+          rm inspector-out/arm64.dylib inspector-out/arm64e.dylib
       - uses: actions/upload-artifact@v4
         with:
-          name: Joker-settings-preview
-          path: settings-shots/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Alaa_TikTok
-          path: out/
-      - name: Publish build to builds branch
-        run: |
-          cd out
-          git init -q -b builds
-          git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build ${{ github.sha }}"
-          git push -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git builds
+          name: MirsaInspector
+          path: inspector-out/
