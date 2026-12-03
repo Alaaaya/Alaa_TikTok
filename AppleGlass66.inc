@@ -55,7 +55,7 @@ static void AG66Apply(UIView *bar) {
         [buttons sortUsingComparator:^NSComparisonResult(UIView *a,UIView *b){
             return a.frame.origin.x<b.frame.origin.x?NSOrderedAscending:(a.frame.origin.x>b.frame.origin.x?NSOrderedDescending:NSOrderedSame);
         }];
-        if(![NSStringFromClass(buttons[2].class) isEqualToString:@"AWETabBarPlusButton"])return;
+        if(![NSStringFromClass(buttons[2].class) isEqualToString:@"AWETabBarPlusButton"]){[reuse removeFromSuperview];return;}
         AG66State *s=[AG66State new];s.views=[NSMapTable weakToStrongObjectsMapTable];
         s.background=bar.backgroundColor;s.opaque=bar.opaque;s.clips=bar.clipsToBounds;
         s.glass=reuse?:[[UIVisualEffectView alloc] initWithEffect:AG66Effect()];
@@ -63,7 +63,7 @@ static void AG66Apply(UIView *bar) {
         objc_setAssociatedObject(bar,AG66Key,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         bar.backgroundColor=UIColor.clearColor;bar.opaque=NO;bar.clipsToBounds=NO;
         for(UIView *v in [bar.subviews copy]) {
-            if([buttons containsObject:v])continue;
+            if(v==s.glass || [buttons containsObject:v])continue;
             NSString *n=NSStringFromClass(v.class);
             // Exact device-observed background classes, never descend into buttons.
             BOOL backdrop=[v isKindOfClass:UIVisualEffectView.class] ||

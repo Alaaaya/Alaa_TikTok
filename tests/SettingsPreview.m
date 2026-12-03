@@ -9,6 +9,19 @@ static NSString *kPrefEnabled=@"enabled",*kPrefFloating=@"floating",*kPrefUnder=
 static NSInteger kGlassTag=777,kSelTag=778;
 static NSUserDefaults *D(void){return NSUserDefaults.standardUserDefaults;}
 static BOOL PB(NSString *key,BOOL fallback){id v=[D() objectForKey:key];return v?[v boolValue]:fallback;}
+#define TTGEnabled() PB(kPrefEnabled,YES)
+#define TTGFloating() PB(kPrefFloating,YES)
+static void TTGCapsule(UIView *v, BOOL on) {
+    if (!on || ![v respondsToSelector:NSSelectorFromString(@"setCornerConfiguration:")]) return;
+    Class cc = NSClassFromString(@"UICornerConfiguration");
+    id cfg = nil;
+    for (NSString *n in @[@"capsuleConfiguration", @"capsule"]) {
+        SEL sl = NSSelectorFromString(n);
+        if ([cc respondsToSelector:sl]) { cfg = ((id (*)(id, SEL))objc_msgSend)(cc, sl); break; }
+    }
+    if (cfg) ((void (*)(id, SEL, id))objc_msgSend)(v, NSSelectorFromString(@"setCornerConfiguration:"), cfg);
+}
+
 static NSInteger TTGStyle(void){return [D() integerForKey:kPrefStyle];}
 static void TTGRefreshAll(void){}
 static void JKStyleApplyAll(void);
@@ -947,6 +960,46 @@ static void Shot(TTGSettingsController *vc,NSString *name) {ShotView(vc.view,nam
 @interface PreviewApp:UIResponder<UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
 @end
+
+@interface TTKTabBar:UIView @end
+@implementation TTKTabBar @end
+@interface TTKTabBarButton:UIButton @end
+@implementation TTKTabBarButton @end
+@interface AWETabBarPlusButton:UIButton @end
+@implementation AWETabBarPlusButton @end
+static void AG66Fixture(UIWindow *window) {
+    NSArray *keys=@[kPrefEnabled,kPrefStyle,kPrefFloating];
+    NSMutableDictionary *old=[NSMutableDictionary dictionary];
+    for(NSString *key in keys)old[key]=[D() objectForKey:key]?:NSNull.null;
+    [D() setBool:YES forKey:kPrefEnabled];[D() setInteger:0 forKey:kPrefStyle];[D() setBool:YES forKey:kPrefFloating];
+    TTKTabBar *bar=[[TTKTabBar alloc] initWithFrame:CGRectMake(0,400,390,83)];
+    bar.backgroundColor=UIColor.redColor;bar.clipsToBounds=YES;
+    UIVisualEffectView *native=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+    native.frame=bar.bounds;[bar addSubview:native];
+    NSMutableArray *buttons=[NSMutableArray array];
+    for(NSUInteger j=0;j<5;j++){
+        UIButton *b=j==2?[AWETabBarPlusButton new]:[TTKTabBarButton new];
+        b.frame=CGRectMake(j*78,0,78,49);[b setTitle:@"native" forState:UIControlStateNormal];
+        [bar addSubview:b];[buttons addObject:b];
+    }
+    [window addSubview:bar];AG66Apply(bar);
+    UIVisualEffectView *glass=objc_getAssociatedObject(bar,AG66GlassKey);
+    Check(glass&&glass.superview==bar&&glass.alpha==1&&!glass.userInteractionEnabled,@"66 inert native material installed");
+    Check(native.alpha==0&&bar.subviews.count==7,@"66 original backdrop hidden once");
+    for(NSUInteger n=0;n<100;n++)AG66Apply(bar);
+    Check(objc_getAssociatedObject(bar,AG66GlassKey)==glass&&glass.alpha==1&&bar.subviews.count==7,@"66 repeat layout reuses one visible effect");
+    for(UIButton *b in buttons){
+        Check([b.currentTitle isEqual:@"native"]&&b.alpha==1&&b.superview==bar,@"66 unchanged original controls and labels");
+        UIView *hit=[bar hitTest:b.center withEvent:nil];
+        Check(hit==b||[hit isDescendantOfView:b],@"66 native hit-testing aligns with moved controls");
+    }
+    [D() setBool:NO forKey:kPrefEnabled];AG66Apply(bar);
+    Check(glass.superview==nil&&native.alpha==1&&bar.clipsToBounds&&[bar.backgroundColor isEqual:UIColor.redColor],@"66 disable restores native paint");
+    for(NSUInteger j=0;j<5;j++)Check(CGRectEqualToRect(((UIView *)buttons[j]).frame,CGRectMake(j*78,0,78,49)),@"66 disable restores original geometry");
+    [bar removeFromSuperview];
+    for(NSString *key in keys){if(old[key]==NSNull.null)[D() removeObjectForKey:key];else[D() setObject:old[key] forKey:key];}
+    NSLog(@"PASS 66 real UIKit glass reuse, 5 original native controls, hit-testing and reversible geometry");
+}
 @implementation PreviewApp
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     [[UIView appearance] setSemanticContentAttribute:UISemanticContentAttributeForceRightToLeft];
@@ -957,6 +1010,7 @@ static void Shot(TTGSettingsController *vc,NSString *name) {ShotView(vc.view,nam
     backdrop.colors=@[(id)UIColor.systemTealColor.CGColor,(id)UIColor.systemOrangeColor.CGColor,(id)UIColor.systemBlueColor.CGColor];
     [self.window.layer insertSublayer:backdrop atIndex:0];
     TTGSettingsController *vc=[TTGSettingsController new];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
+    AG66Fixture(self.window);
     // Prime real AVPlayers before entering the long main-queue fixture block.
     // AVFoundation's main-queue readiness callbacks cannot drain reentrantly
     // from runUntilDate inside that same block.
