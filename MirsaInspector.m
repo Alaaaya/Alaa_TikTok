@@ -21,10 +21,8 @@ static NSString *MISafeURL(NSURL *url) {
     NSMutableArray *parts=[NSMutableArray array];
     for (NSString *p in c.percentEncodedPath.pathComponents) {
         // Keep route names, omit numeric IDs and opaque/token-like path segments.
-        NSCharacterSet *letters=[NSCharacterSet letterCharacterSet];
-        BOOL digits=p.length && [p rangeOfCharacterFromSet:letters].location==NSNotFound;
-        BOOL opaque=p.length>32 || [p containsString:@"%"] || [p containsString:@"@"];
-        [parts addObject:(digits || opaque) ? @"_redacted_" : p];
+        NSSet *routes=[NSSet setWithArray:@[@"/",@"api",@"aweme",@"v1",@"v2",@"v3",@"v4",@"feed",@"item",@"list",@"detail",@"user",@"profile",@"comment",@"comments",@"search",@"video",@"play",@"download",@"upload",@"music",@"settings",@"recommend",@"foryou",@"following",@"login",@"logout",@"passport",@"auth"]];
+        [parts addObject:[routes containsObject:p.lowercaseString] ? p : @"_redacted_"];
     }
     c.percentEncodedPath=[NSString pathWithComponents:parts];
     return c.string ?: @"";
