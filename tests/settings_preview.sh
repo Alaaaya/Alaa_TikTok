@@ -37,7 +37,19 @@ xcrun simctl io "$UDID" recordVideo --codec=h264 /tmp/joker62-fixture.mp4 >/tmp/
 VIDEO_PID=$!
 capture_fixture() {
   kill -INT "$VIDEO_PID" 2>/dev/null || true
-  wait "$VIDEO_PID" || true
+  # simctl recordVideo can acknowledge SIGINT without exiting on CI. Never
+  # let evidence capture block a completed test suite indefinitely.
+  for attempt in {1..25}; do
+    kill -0 "$VIDEO_PID" 2>/dev/null || break
+    sleep 0.2
+  done
+  kill -TERM "$VIDEO_PID" 2>/dev/null || true
+  for attempt in {1..10}; do
+    kill -0 "$VIDEO_PID" 2>/dev/null || break
+    sleep 0.2
+  done
+  kill -KILL "$VIDEO_PID" 2>/dev/null || true
+  wait "$VIDEO_PID" 2>/dev/null || true
   mkdir -p settings-shots
   cp /tmp/joker62-fixture.mp4 settings-shots/62-simulator-fixture.mp4 2>/dev/null || true
   cp /tmp/joker-preview.log settings-shots/test-log.txt 2>/dev/null || true
