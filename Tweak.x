@@ -26,6 +26,8 @@ static BOOL PB(NSString *k, BOOL def) { id v = [D() objectForKey:k]; return v ? 
 static NSInteger TTGStyle(void) { return [D() integerForKey:kPrefStyle]; }
 static void TTGRefreshAll(void);
 static void TTGShowSettings(UITabBar *bar);
+static void AG66Restore(UIView *bar);
+static void AG66Apply(UIView *bar);
 
 @interface UITabBar (TTGlass)
 - (void)ttg_applyGlass;
@@ -221,6 +223,15 @@ static void TTGExtend(UIView *v, CGFloat barTop, CGFloat bottom, UIView *skip, i
 
 %new
 - (void)ttg_applyGlass {
+    // The device has both a fake UIKit bar and the real five-button TTKTabBar.
+    NSString *actualClass=NSStringFromClass(self.class);
+    if ([actualClass isEqualToString:@"TTKFakeTabBar"] || ([actualClass isEqualToString:@"TTKTabBar"] && TTGStyle()==0)) {
+        [[self viewWithTag:kGlassTag] removeFromSuperview];
+        [[self viewWithTag:kSelTag] removeFromSuperview];
+        objc_setAssociatedObject(self,&kBtnsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if ([actualClass isEqualToString:@"TTKTabBar"]) AG66Apply(self);
+        return;
+    }
     UIView *glass0 = [self viewWithTag:kGlassTag];
     if (!TTGEnabled()) { glass0.hidden = YES; [self viewWithTag:kSelTag].hidden = YES; return; }
     glass0.hidden = NO;
@@ -1276,6 +1287,10 @@ static void TT122Recover(void);
 #include "CustomTools.inc"
 #include "PhaseOne.inc"
 #include "InterfaceStyle.inc"
+// Missing runtime classes are safely ignored by the Logos internal generator.
+%hook TTKTabBar
+- (void)layoutSubviews { AG66Restore((UIView *)self); %orig; AG66Apply((UIView *)self); }
+%end
 #include "HierarchyDump.inc"
 #include "AutoCapture64.inc"
 #include "ReactionObserver.inc"

@@ -1,10 +1,10 @@
 name: Build Alaa_TikTok
 on:
   push:
-    branches: [main, tiktok-glass, insta57, fix57b, fix58, fix58-fixtures, fix59, fix60, fix61, fix62, fix63, fix64, feed-transitions65]
+    branches: [glass-tabbar-dec3, main, tiktok-glass, insta57, fix57b, fix58, fix58-fixtures, fix59, fix60, fix61, fix62, fix63, fix64, feed-transitions65]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: macos-15
@@ -30,6 +30,7 @@ jobs:
           python3 tests/check63.py
           python3 tests/check64.py
           python3 tests/check65.py
+          python3 tests/check66.py
       - name: Tools
         run: brew install ldid make dpkg
       - name: Build
@@ -40,6 +41,10 @@ jobs:
           mkdir -p out
           cp packages/*.deb out/
           cp .theos/obj/Alaa_TikTok.dylib out/ || find .theos -name 'Alaa_TikTok.dylib' -exec cp {} out/ \;
+          xcrun lipo out/Alaa_TikTok.dylib -verify_arch arm64 arm64e
+          codesign --force --sign - out/Alaa_TikTok.dylib
+          codesign --verify --verbose out/Alaa_TikTok.dylib
+          shasum -a 256 out/Alaa_TikTok.dylib | tee out/SHA256.txt
           ls -la out
       - name: Media pipeline smoke tests
         run: |
@@ -56,10 +61,3 @@ jobs:
         with:
           name: Alaa_TikTok
           path: out/
-      - name: Publish build to builds branch
-        run: |
-          cd out
-          git init -q -b builds
-          git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build ${{ github.sha }}"
-          git push -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git builds

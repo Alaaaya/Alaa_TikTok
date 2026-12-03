@@ -542,6 +542,7 @@ static void JKCaptionApply(UIView *v,BOOL on){
     BOOL ok=JKSetAttributed(v,m);JKResult(ok,ok?@"caption-attributed":@"caption-no-setter");
 }
 #include "Style59.inc"
+#include "AppleGlass66.inc"
 
 static void JKInstaPass(UIView *v,BOOL on,NSUInteger depth){
     if(JK61ActualBar(v))JK61BarRestore(v);
@@ -580,7 +581,7 @@ static void JKInstaPass(UIView *v,BOOL on,NSUInteger depth){
     } else if([n isEqualToString:@"TTKTabBar"] || [n isEqualToString:@"TTKFeedTabCornerItemView"] || [n isEqualToString:@"TikTokFeedTabControl"] || [n isEqualToString:@"AWEPlayInteractionFollowPromptView"]){
         BOOL al=on && JKAlaa();
         if([n isEqualToString:@"TTKTabBar"]){
-            JK59Dock(v,al);
+            JK59Dock(v,al && !(TTGEnabled() && TTGStyle()==0));
             static const void *kT=&kT;
             if(al){if(!objc_getAssociatedObject(v,kT))objc_setAssociatedObject(v,kT,v.tintColor?:(id)NSNull.null,OBJC_ASSOCIATION_RETAIN_NONATOMIC);v.tintColor=[UIColor colorWithRed:1 green:.71 blue:.278 alpha:1];}
             else{id o=objc_getAssociatedObject(v,kT);if(o){v.tintColor=o==NSNull.null?nil:o;objc_setAssociatedObject(v,kT,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}}
@@ -626,6 +627,7 @@ static void JKInstaPass(UIView *v,BOOL on,NSUInteger depth){
         // attributedText getter/setter signatures before messaging it (YYLabel-like).
         JKCaptionApply(v,on&&JKAlaa());
     }
+    if([n isEqualToString:@"TTKTabBar"])AG66Apply(v);
     if(depth<80 && JKNodes<8000)for(UIView *c in [v.subviews copy])JKInstaPass(c,on,depth+1);
     if(JK61ActualBar(v))JK61BarApply(v);
 }

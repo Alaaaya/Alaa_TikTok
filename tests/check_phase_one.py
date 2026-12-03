@@ -31,6 +31,8 @@ prefix=prefix.replace('- (void)prepareForReuse {%orig;}\n','')
 prefix=prefix.replace('static void TT48Added(UIView *view);\n','').replace('%orig;TT48Added(view);','%orig;')
 prefix=prefix.replace('#include "Glass61.inc"\n','').replace('    JK61Register(glass,nil,@"dock");\n','').replace('        JK61Register(sel,nil,@"dock-selection");\n','').replace('    JK61Register(_glass,nil,@"rail-decor");\n','')
 prefix=prefix.replace('#include "BarColor61.inc"\n','').replace('    JK61BarRestore(self);%orig;','    %orig;').replace('[self ttg_applyGlass];JK61BarApply(self);','[self ttg_applyGlass];')
+# 66 narrowly hand off only the observed real and fake tab bar classes.
+prefix=prefix.replace('    // The device has both a fake UIKit bar and the real five-button TTKTabBar.\n    NSString *actualClass=NSStringFromClass(self.class);\n    if ([actualClass isEqualToString:@"TTKFakeTabBar"] || ([actualClass isEqualToString:@"TTKTabBar"] && TTGStyle()==0)) {\n        [[self viewWithTag:kGlassTag] removeFromSuperview];\n        [[self viewWithTag:kSelTag] removeFromSuperview];\n        objc_setAssociatedObject(self,&kBtnsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);\n        if ([actualClass isEqualToString:@"TTKTabBar"]) AG66Apply(self);\n        return;\n    }\n','').replace('static void AG66Restore(UIView *bar);\nstatic void AG66Apply(UIView *bar);\n','')
 assert prefix.rstrip()==base[:base.index('// A custom, real-material sheet;')].rstrip()
 for key in ['download','eye','progress','standard','hd','highest','audio','copy']:
  assert ('tt122.'+key) in s and ('tt122.'+key) in p
