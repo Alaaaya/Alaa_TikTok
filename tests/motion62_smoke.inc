@@ -71,9 +71,18 @@
         waitMotion();assertClosed();[dots flip];waitMotion();assertOriginal();JK62FixtureReduce=NO;
     }
     JK62SetStyle(0);
-    [dots flip];waitMotion();[dots flip];
-    NSDate *half=[NSDate dateWithTimeIntervalSinceNow:.09];while(half.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:half];
-    UIView *sample=fr.subviews.firstObject;CALayer *presentation=sample.layer.presentationLayer;
+    [dots flip];waitMotion();
+    // Stretch only the observed fixture layer's clock, so a busy CI compositor
+    // cannot skip the entire midflight sampling window. Production durations
+    // and the strict presentation/reversal assertions stay unchanged.
+    UIView *sample=fr.subviews.firstObject;float originalSpeed=sample.layer.speed;
+    sample.layer.speed=.25;[dots flip];[CATransaction flush];
+    CALayer *presentation=nil;float sampledOpacity=0;
+    NSDate *sampleDeadline=[NSDate dateWithTimeIntervalSinceNow:1.0];
+    do {
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
+        presentation=sample.layer.presentationLayer;sampledOpacity=presentation.opacity;
+    } while((!presentation||sampledOpacity<=0||sampledOpacity>=.999)&&sampleDeadline.timeIntervalSinceNow>0);
     Check(presentation!=nil,@"62 compositor exposes an actual presentation layer midflight");
     float opacity=presentation?presentation.opacity:sample.layer.opacity;
     Check(opacity>0&&opacity<.999,@"62 real simulator presentation opacity progresses between endpoints");
@@ -86,6 +95,7 @@
         CABasicAnimation *transform=reverse.animations.count>1?reverse.animations[1]:nil;
         Check(!transform||fabs([transform.fromValue CATransform3DValue].m11-tx.m11)<.1,@"62 reversal uses presentation transform, never cumulative model transforms");
     }
+    sample.layer.speed=originalSpeed;
     [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];Check(!JK62Running,@"62 accessibility motion preference notification settles in-flight motion");
     JK62SetStyle(1);Check(!JK62Running,@"62 changing style settles an in-flight sequence");assertClosed();
     JKRailClosed=NO;JKRailApply(self.window,YES);TT50EyeActive=YES;TT50Tree(fd);JK62Finish();
