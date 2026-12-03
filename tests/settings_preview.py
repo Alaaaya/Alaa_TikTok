@@ -119,7 +119,7 @@ static void Shot(TTGSettingsController *vc,NSString *name) {ShotView(vc.view,nam
 @interface PreviewApp:UIResponder<UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
 @end
-@interface TTKTabBar:UIView @end
+@interface TTKTabBar:UITabBar @end
 @implementation TTKTabBar @end
 @interface TTKTabBarButton:UIButton @end
 @implementation TTKTabBarButton @end
@@ -140,12 +140,12 @@ static void AG66Fixture(UIWindow *window) {
         b.frame=CGRectMake(j*78,0,78,49);[b setTitle:@"native" forState:UIControlStateNormal];
         [bar addSubview:b];[buttons addObject:b];
     }
-    [window addSubview:bar];AG66Apply(bar);
+    [window addSubview:bar];NSUInteger originalCount=bar.subviews.count;AG66Apply(bar);
     UIVisualEffectView *glass=objc_getAssociatedObject(bar,AG66GlassKey);
     Check(glass&&glass.superview==bar&&glass.alpha==1&&!glass.userInteractionEnabled,@"66 inert native material installed");
-    Check(native.alpha==0&&bar.subviews.count==7,@"66 original backdrop hidden once");
+    Check(native.alpha==0&&bar.subviews.count==originalCount+1,@"66 original backdrop hidden once");
     for(NSUInteger n=0;n<100;n++)AG66Apply(bar);
-    Check(objc_getAssociatedObject(bar,AG66GlassKey)==glass&&glass.alpha==1&&bar.subviews.count==7,@"66 repeat layout reuses one visible effect");
+    Check(objc_getAssociatedObject(bar,AG66GlassKey)==glass&&glass.alpha==1&&bar.subviews.count==originalCount+1,@"66 repeat layout reuses one visible effect");
     for(UIButton *b in buttons){
         Check([b.currentTitle isEqual:@"native"]&&b.alpha==1&&b.superview==bar,@"66 unchanged original controls and labels");
         UIView *hit=[bar hitTest:b.center withEvent:nil];
