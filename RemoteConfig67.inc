@@ -1,0 +1,83 @@
+// Declarative appearance only. No identifiers, executable content, or telemetry.
+static void TTGRefreshAll(void);
+static NSDictionary *RC67Values;
+static NSString *const RC67Cache=@"alaa_tt_remote_config_v1";
+static NSDictionary *RC67Validate(id obj) {
+    if(![obj isKindOfClass:NSDictionary.class])return nil;
+    NSSet *keys=[NSSet setWithArray:@[@"version",@"glass_enabled",@"style",@"tint_color",@"opacity",@"hide_caption_gradient",@"floating_capsule",@"hide_labels"]];
+    if(![[NSSet setWithArray:[obj allKeys]] isEqual:keys])return nil;
+    id version=obj[@"version"];
+    if(![version isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)version)==CFBooleanGetTypeID()||[version doubleValue]!=floor([version doubleValue])||[version doubleValue]<1||[version doubleValue]>2147483647)return nil;
+    for(NSString *k in @[@"glass_enabled",@"hide_caption_gradient",@"floating_capsule",@"hide_labels"])
+        if(CFGetTypeID((__bridge CFTypeRef)obj[k])!=CFBooleanGetTypeID())return nil;
+    if(![@[@"glass",@"dark",@"light"] containsObject:obj[@"style"]])return nil;
+    id tint=obj[@"tint_color"];
+    if(![tint isKindOfClass:NSString.class]||[tint length]!=7||![tint hasPrefix:@"#"]||
+       [[tint substringFromIndex:1] rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"] invertedSet]].location!=NSNotFound)return nil;
+    id opacity=obj[@"opacity"];
+    if(![opacity isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)opacity)==CFBooleanGetTypeID()||!isfinite([opacity doubleValue])||[opacity doubleValue]<0||[opacity doubleValue]>1)return nil;
+    return [obj copy];
+}
+static NSDictionary *RC67Read(void) {
+    if(!RC67Values)RC67Values=RC67Validate([D() objectForKey:RC67Cache])?:@{};
+    return RC67Values;
+}
+// Persistent values are explicit local choices, never register remote defaults
+// into the user's preference keys. Existing choices survive the upgrade.
+static id RC67Local(NSString *key) {
+    return [D() persistentDomainForName:NSBundle.mainBundle.bundleIdentifier][key];
+}
+static id RC67Value(NSString *local,NSString *remote) {
+    return RC67Local(local)?:RC67Read()[remote];
+}
+static void RC67Material(UIVisualEffectView *glass) {
+    NSDictionary *r=RC67Read();
+    glass.alpha=(r[@"opacity"]&&!RC67Local(@"tt61.glass"))?[r[@"opacity"] doubleValue]:1;
+    if(r[@"tint_color"]&&!RC67Local(@"tt61.barColor")&&!RC67Local(@"tt61.glass")&&!UIAccessibilityIsReduceTransparencyEnabled()) {
+        unsigned int rgb=0;[[NSScanner scannerWithString:[r[@"tint_color"] substringFromIndex:1]] scanHexInt:&rgb];
+        glass.contentView.backgroundColor=[UIColor colorWithRed:((rgb>>16)&255)/255.0 green:((rgb>>8)&255)/255.0 blue:(rgb&255)/255.0 alpha:.18];
+    }
+}
+@interface RC67Fetch:NSObject<NSURLSessionDataDelegate>
+@property(nonatomic,strong) NSMutableData *bytes;
+@property(nonatomic,strong) NSURLSession *session;
+@end
+@implementation RC67Fetch
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler {
+    // Never follow redirects to another host, path, or insecure origin.
+    completionHandler(nil);
+}
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler {
+    BOOL ok=[response isKindOfClass:NSHTTPURLResponse.class]&&[(NSHTTPURLResponse *)response statusCode]==200&&response.expectedContentLength<=16384&&[response.MIMEType.lowercaseString isEqual:@"application/json"];
+    completionHandler(ok?NSURLSessionResponseAllow:NSURLSessionResponseCancel);
+}
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
+    if(data.length>16384-self.bytes.length){[task cancel];return;}
+    [self.bytes appendData:data];
+}
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+    NSDictionary *valid=error?nil:RC67Validate([NSJSONSerialization JSONObjectWithData:self.bytes options:0 error:nil]);
+    if(valid)dispatch_async(dispatch_get_main_queue(),^{
+        RC67Values=valid;[D() setObject:valid forKey:RC67Cache];TTGRefreshAll();
+    });
+    [session finishTasksAndInvalidate];self.session=nil;
+}
+@end
+#ifndef RC67_TEST
+__attribute__((constructor)) static void RC67Start(void) {
+    @autoreleasepool {
+        // No synchronous networking, waits, or UIKit work on the loader thread.
+        dispatch_async(dispatch_get_main_queue(),^{
+            RC67Read();
+            NSURLSessionConfiguration *cfg=NSURLSessionConfiguration.ephemeralSessionConfiguration;
+            cfg.timeoutIntervalForRequest=4;cfg.timeoutIntervalForResource=6;
+            cfg.HTTPCookieStorage=nil;cfg.HTTPShouldSetCookies=NO;cfg.URLCredentialStorage=nil;cfg.URLCache=nil;
+            RC67Fetch *fetch=[RC67Fetch new];fetch.bytes=[NSMutableData data];
+            fetch.session=[NSURLSession sessionWithConfiguration:cfg delegate:fetch delegateQueue:nil];
+            NSURL *url=[NSURL URLWithString:@"https://mirsa-app.mooo.com/tweaks/tiktok/config.json"];
+            [[fetch.session dataTaskWithURL:url] resume];
+        });
+    }
+}
+
+#endif

@@ -11,6 +11,8 @@ prefix=r"""
 static NSString *kPrefEnabled=@"enabled",*kPrefFloating=@"floating",*kPrefUnder=@"under",*kPrefLabels=@"labels",*kPrefStyle=@"style";
 static NSInteger kGlassTag=777,kSelTag=778;
 static NSUserDefaults *D(void){return NSUserDefaults.standardUserDefaults;}
+#define RC67_TEST 1
+#include "../RemoteConfig67.inc"
 static BOOL PB(NSString *key,BOOL fallback){id v=[D() objectForKey:key];return v?[v boolValue]:fallback;}
 #define TTGEnabled() PB(kPrefEnabled,YES)
 #define TTGFloating() PB(kPrefFloating,YES)
@@ -286,6 +288,7 @@ static void AG66Fixture(UIWindow *window) {
         JK62SetStyle(0);
         #include "sheet_smoke.inc"
         #include "glass61_smoke.inc"
+        #include "remote67_smoke.inc"
         #include "feed65_smoke.inc"
         Shot(vc,@"home");
         for(NSInteger page=0;page<8;page++){

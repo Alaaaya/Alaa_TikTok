@@ -103,7 +103,7 @@ static void AG66CaptionApply(UIView *v) {
     NSString *n=NSStringFromClass(v.class);
     if(![@[@"TTKFeedInteractionRootView",@"TTKFeedInteractionMainView",@"TTKFeedInteractionBackgroundView"] containsObject:n])return;
     AG66CaptionRestore(v);
-    if(!TTGEnabled()||TTGStyle()!=0||!v.window)return;
+    if(!TTGEnabled()||TTGStyle()!=0||!PB(@"alaa_tt_hide_caption_gradient",YES)||!v.window)return;
     AG66State *s=[AG66State new];s.views=[NSMapTable weakToStrongObjectsMapTable];
     objc_setAssociatedObject(v,AG66CaptionKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     NSUInteger budget=192;AG66CaptionLayers(s,v.layer,v,0,&budget);
@@ -185,7 +185,7 @@ static void AG66Apply(UIView *bar) {
             [b setNeedsLayout];[b layoutIfNeeded];
         }
         // Preserve existing optional glass adjustment and custom bar color tools.
-        JK61Register(glass,nil,@"apple-native-dock");JK61BarApply(bar);
+        JK61Register(glass,nil,@"apple-native-dock");JK61BarApply(bar);RC67Material(glass);
     } @catch(__unused NSException *exception) {AG66Restore(bar);[objc_getAssociatedObject(bar,AG66GlassKey) removeFromSuperview];}
     @finally {objc_setAssociatedObject(bar,AG66Busy,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
 }

@@ -18,12 +18,13 @@ static const NSInteger kSelTag   = 0x61A56;
 #define kPrefStyle    @"alaa_tt_glass_style_v2"   // 0 liquid glass, 1 dark blur, 2 light blur
 
 static NSUserDefaults *D(void) { return NSUserDefaults.standardUserDefaults; }
-static BOOL PB(NSString *k, BOOL def) { id v = [D() objectForKey:k]; return v ? [v boolValue] : def; }
+#include "RemoteConfig67.inc"
+static BOOL PB(NSString *k, BOOL def) { NSDictionary *map=@{kPrefEnabled:@"glass_enabled",kPrefFloating:@"floating_capsule",kPrefLabels:@"hide_labels",@"alaa_tt_hide_caption_gradient":@"hide_caption_gradient"}; id v = map[k]?RC67Value(k,map[k]):[D() objectForKey:k]; return v ? [v boolValue] : def; }
 #define TTGEnabled()  PB(kPrefEnabled, YES)
 #define TTGFloating() PB(kPrefFloating, YES)
 #define TTGUnder()    PB(kPrefUnder, YES)
 #define TTGNoLabels() PB(kPrefLabels, YES)
-static NSInteger TTGStyle(void) { return [D() integerForKey:kPrefStyle]; }
+static NSInteger TTGStyle(void) { id local=RC67Local(kPrefStyle);if(local)return [local integerValue];NSString *style=RC67Read()[@"style"];return [style isEqual:@"dark"]?1:([style isEqual:@"light"]?2:0); }
 static void TTGRefreshAll(void);
 static void TTGShowSettings(UITabBar *bar);
 static void AG66Restore(UIView *bar);
@@ -285,6 +286,7 @@ static void TTGExtend(UIView *v, CGFloat barTop, CGFloat bottom, UIView *skip, i
     if (TTGStyle() == 0 && NSClassFromString(@"UIGlassEffect")) glass.layer.borderWidth = 0;
     glass.layer.borderWidth = TTGFloating() ? 0.6 : 0;
     JK61Register(glass,nil,@"dock");
+    RC67Material((UIVisualEffectView *)glass);
 
     // Instagram-style layout: move buttons into the pill with transforms (TikTok re-lays frames, not transforms).
     NSMutableArray *targets = [NSMutableArray array];
