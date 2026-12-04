@@ -1,7 +1,9 @@
 from pathlib import Path
 import subprocess
+import re
 root=Path(__file__).resolve().parents[1]
 s=(root/'Tweak.x').read_text();p=(root/'PhaseOne.inc').read_text()
+s=re.sub(r' if\(!RC67HookAllowed\(@"[A-Za-z0-9_]+"\)\)return %orig;','',s)
 base=subprocess.check_output(['git','show','2af08af:Tweak.x'],cwd=root).decode()
 # The entire old renderer, bar, and action-mask implementation is unchanged
 # except calls that notify floating tools of the active feed.
@@ -31,6 +33,8 @@ prefix=prefix.replace('- (void)prepareForReuse {%orig;}\n','')
 prefix=prefix.replace('static void TT48Added(UIView *view);\n','').replace('%orig;TT48Added(view);','%orig;')
 prefix=prefix.replace('#include "Glass61.inc"\n','').replace('    JK61Register(glass,nil,@"dock");\n','').replace('        JK61Register(sel,nil,@"dock-selection");\n','').replace('    JK61Register(_glass,nil,@"rail-decor");\n','')
 prefix=prefix.replace('#include "BarColor61.inc"\n','').replace('    JK61BarRestore(self);%orig;','    %orig;').replace('[self ttg_applyGlass];JK61BarApply(self);','[self ttg_applyGlass];')
+import re
+prefix=re.sub(r' if\(!RC67HookAllowed\(@"[A-Za-z0-9_]+"\)\)return %orig;','',prefix)
 # 67 all native styles use the same reversible real-bar owner.
 prefix=prefix.replace('[actualClass isEqualToString:@"TTKTabBar"]) {','([actualClass isEqualToString:@"TTKTabBar"] && TTGStyle()==0)) {')
 # 66 narrowly hand off only the observed real and fake tab bar classes.

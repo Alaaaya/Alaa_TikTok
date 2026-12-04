@@ -127,7 +127,7 @@ static void TTGExtend(UIView *v, CGFloat barTop, CGFloat bottom, UIView *skip, i
 
 %hook UITabBar
 
-- (void)didMoveToWindow {
+- (void)didMoveToWindow { if(!RC67HookAllowed(@"UITabBar"))return %orig;
     %orig;
     BOOL has = NO;
     for (UIGestureRecognizer *g in self.gestureRecognizers) if ([g.name isEqualToString:@"Alaa_TikTok"]) has = YES;
@@ -149,7 +149,7 @@ static void TTGExtend(UIView *v, CGFloat barTop, CGFloat bottom, UIView *skip, i
     self.shadowImage = [UIImage new];
 }
 
-- (void)layoutSubviews {
+- (void)layoutSubviews { if(!RC67HookAllowed(@"UITabBar"))return %orig;
     JK61BarRestore(self);%orig;
     [self ttg_applyGlass];JK61BarApply(self);
 }
@@ -166,7 +166,7 @@ static void TTGExtend(UIView *v, CGFloat barTop, CGFloat bottom, UIView *skip, i
     TTGShowSettings(self);
 }
 
-- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e { if(!RC67HookAllowed(@"UITabBar"))return %orig;
     NSArray *info = objc_getAssociatedObject(self, &kBtnsKey);
     if (info && TTGEnabled() && !self.hidden && self.alpha > 0.01) {
         CGRect pill = [info[1] CGRectValue];
@@ -374,7 +374,7 @@ static void TTGFillFeed(UIView *v, CGFloat barTop, CGFloat fullH, int d) {
 }
 
 %hook AWEFeedSlidingScrollView
-- (void)layoutSubviews {
+- (void)layoutSubviews { if(!RC67HookAllowed(@"AWEFeedSlidingScrollView"))return %orig;
     %orig;
     UIView *me = (UIView *)self;
     UIWindow *w = me.window;
@@ -393,7 +393,7 @@ static void TTGFillFeed(UIView *v, CGFloat barTop, CGFloat fullH, int d) {
 %end
 
 %hook AWENormalModeTabBarController
-- (void)viewDidLayoutSubviews {
+- (void)viewDidLayoutSubviews { if(!RC67HookAllowed(@"AWENormalModeTabBarController"))return %orig;
     %orig;
     UIViewController *vc = (UIViewController *)self;
     if (![vc respondsToSelector:@selector(tabBar)] || !TTGEnabled()) return;
@@ -433,23 +433,23 @@ static void TTGUnclip(UIView *v) {
 }
 
 %hook AWEPlayVideoPlayerControllerBackgroundView
-- (void)setFrame:(CGRect)f { %orig(TTGStretch((UIView *)self, f)); }
-- (void)layoutSubviews { %orig; if (TTGEnabled() && TTGUnder()) TTGUnclip((UIView *)self); }
+- (void)setFrame:(CGRect)f { if(!RC67HookAllowed(@"AWEPlayVideoPlayerControllerBackgroundView"))return %orig; %orig(TTGStretch((UIView *)self, f)); }
+- (void)layoutSubviews { if(!RC67HookAllowed(@"AWEPlayVideoPlayerControllerBackgroundView"))return %orig; %orig; if (TTGEnabled() && TTGUnder()) TTGUnclip((UIView *)self); }
 %end
 %hook TTKFeedPlayerContainerView
-- (void)setFrame:(CGRect)f { %orig(TTGStretch((UIView *)self, f)); }
+- (void)setFrame:(CGRect)f { if(!RC67HookAllowed(@"TTKFeedPlayerContainerView"))return %orig; %orig(TTGStretch((UIView *)self, f)); }
 %end
 %hook TTPlayerView
-- (void)setFrame:(CGRect)f { %orig(TTGStretch((UIView *)self, f)); }
+- (void)setFrame:(CGRect)f { if(!RC67HookAllowed(@"TTPlayerView"))return %orig; %orig(TTGStretch((UIView *)self, f)); }
 %end
 %hook TTMetalView
-- (void)setFrame:(CGRect)f { %orig(TTGStretch((UIView *)self, f)); }
+- (void)setFrame:(CGRect)f { if(!RC67HookAllowed(@"TTMetalView"))return %orig; %orig(TTGStretch((UIView *)self, f)); }
 %end
 %hook MTKView
-- (void)setFrame:(CGRect)f { if ([((UIView *)self).superview isKindOfClass:NSClassFromString(@"TTMetalView")]) %orig(TTGStretch((UIView *)self, f)); else %orig; }
+- (void)setFrame:(CGRect)f { if(!RC67HookAllowed(@"MTKView"))return %orig; if ([((UIView *)self).superview isKindOfClass:NSClassFromString(@"TTMetalView")]) %orig(TTGStretch((UIView *)self, f)); else %orig; }
 %end
 %hook TTKMediaBusinessCoverImageView
-- (void)setFrame:(CGRect)f { %orig(TTGStretch((UIView *)self, f)); }
+- (void)setFrame:(CGRect)f { if(!RC67HookAllowed(@"TTKMediaBusinessCoverImageView"))return %orig; %orig(TTGStretch((UIView *)self, f)); }
 %end
 // ---- 1.17: apply action glass on first display and after reuse/state updates ----
 static char kActionPendingKey;
@@ -1117,7 +1117,7 @@ static CGFloat TTGGuardRendererAlpha(UIView *renderer, CGFloat proposed) {
     return MIN(proposed, TTGIsCommentAction(button) ? 0.0 : 0.10);
 }
 %hook CALayer
-- (void)setOpacity:(float)opacity {
+- (void)setOpacity:(float)opacity { if(!RC67HookAllowed(@"CALayer"))return %orig;
     NSHashTable *owners = objc_getAssociatedObject(self, &kCommentLayerOwnerKey);
     UIView *button = owners.anyObject;
     TTGActionGlyph *glyph = button ? objc_getAssociatedObject(button, &kGlyphStateKey) : nil;
@@ -1127,7 +1127,7 @@ static CGFloat TTGGuardRendererAlpha(UIView *renderer, CGFloat proposed) {
         %orig(0.0f);
     } else { %orig; }
 }
-- (void)addAnimation:(CAAnimation *)animation forKey:(NSString *)key {
+- (void)addAnimation:(CAAnimation *)animation forKey:(NSString *)key { if(!RC67HookAllowed(@"CALayer"))return %orig;
     NSHashTable *owners = objc_getAssociatedObject(self, &kCommentLayerOwnerKey);
     UIView *button = owners.anyObject;
     TTGActionGlyph *glyph = button ? objc_getAssociatedObject(button, &kGlyphStateKey) : nil;
@@ -1145,16 +1145,16 @@ static CGFloat JKStyleAlpha(UIView *view,CGFloat requested);
 #include "NoFlash.inc"
 static void TT48Added(UIView *view);
 %hook UIView
-- (void)setAlpha:(CGFloat)alpha { %orig(JK60Alpha(self,JKStyleAlpha(self,TTGGuardRendererAlpha(self, TT50Alpha(self,alpha))))); }
-- (void)setHidden:(BOOL)hidden {
+- (void)setAlpha:(CGFloat)alpha { if(!RC67HookAllowed(@"UIView"))return %orig; %orig(JK60Alpha(self,JKStyleAlpha(self,TTGGuardRendererAlpha(self, TT50Alpha(self,alpha))))); }
+- (void)setHidden:(BOOL)hidden { if(!RC67HookAllowed(@"UIView"))return %orig;
     %orig(JK60Hidden(self,TT50Hidden(self,hidden)));
     NSHashTable *owners = objc_getAssociatedObject(self, &kRendererOwnerKey);
     UIView *button = owners.anyObject;
     if (button && ![objc_getAssociatedObject(button, &kGlyphBusyKey) boolValue]) TTGQueueActionGlass(button);
 }
-- (void)setUserInteractionEnabled:(BOOL)enabled {%orig(JK60Interaction(self,TT50Interaction(self,enabled)));}
-- (void)willMoveToWindow:(UIWindow *)window {JK60Tree(self);TT50Lifecycle(self);%orig;}
-- (void)didAddSubview:(UIView *)view {
+- (void)setUserInteractionEnabled:(BOOL)enabled { if(!RC67HookAllowed(@"UIView"))return %orig;%orig(JK60Interaction(self,TT50Interaction(self,enabled)));}
+- (void)willMoveToWindow:(UIWindow *)window { if(!RC67HookAllowed(@"UIView"))return %orig;JK60Tree(self);TT50Lifecycle(self);%orig;}
+- (void)didAddSubview:(UIView *)view { if(!RC67HookAllowed(@"UIView"))return %orig;
     JK60Tree(view);TT50Tree(view);%orig;TT48Added(view);
     if (!self.window || view.tag == kActionGlassTag || [self isKindOfClass:UIVisualEffectView.class]) return;
     UIView *button = TTGOwnerAction(self);
@@ -1165,31 +1165,31 @@ static void TT48Added(UIView *view);
 %end
 
 %hook AWEFeedVideoButton
-- (void)layoutSubviews { %orig; TTGQueueActionGlass((UIView *)self); JKStyleSync((UIView *)self); }
-- (void)didMoveToWindow { %orig; TTGQueueActionGlass((UIView *)self); JKStyleSync((UIView *)self); }
-- (void)didMoveToSuperview { %orig; TTGQueueActionGlass((UIView *)self); JKStyleSync((UIView *)self); }
-- (void)setImageNameString:(NSString *)name { %orig; TTGQueueActionGlass((UIView *)self); }
-- (void)setSelected:(BOOL)selected { %orig; TTGQueueActionGlass((UIView *)self); JKStyleSync((UIView *)self); }
-- (void)setHighlighted:(BOOL)highlighted { %orig; TTGQueueActionGlass((UIView *)self); }
+- (void)layoutSubviews { if(!RC67HookAllowed(@"AWEFeedVideoButton"))return %orig; %orig; TTGQueueActionGlass((UIView *)self); JKStyleSync((UIView *)self); }
+- (void)didMoveToWindow { if(!RC67HookAllowed(@"AWEFeedVideoButton"))return %orig; %orig; TTGQueueActionGlass((UIView *)self); JKStyleSync((UIView *)self); }
+- (void)didMoveToSuperview { if(!RC67HookAllowed(@"AWEFeedVideoButton"))return %orig; %orig; TTGQueueActionGlass((UIView *)self); JKStyleSync((UIView *)self); }
+- (void)setImageNameString:(NSString *)name { if(!RC67HookAllowed(@"AWEFeedVideoButton"))return %orig; %orig; TTGQueueActionGlass((UIView *)self); }
+- (void)setSelected:(BOOL)selected { if(!RC67HookAllowed(@"AWEFeedVideoButton"))return %orig; %orig; TTGQueueActionGlass((UIView *)self); JKStyleSync((UIView *)self); }
+- (void)setHighlighted:(BOOL)highlighted { if(!RC67HookAllowed(@"AWEFeedVideoButton"))return %orig; %orig; TTGQueueActionGlass((UIView *)self); }
 %end
 
 %hook UIButton
-- (void)setImage:(UIImage *)image forState:(UIControlState)state { %orig; TTGChangedImage((UIView *)self); }
+- (void)setImage:(UIImage *)image forState:(UIControlState)state { if(!RC67HookAllowed(@"UIButton"))return %orig; %orig; TTGChangedImage((UIView *)self); }
 %end
 
 %hook UIImageView
-- (void)setImage:(UIImage *)image { %orig; TTGChangedImage((UIView *)self); }
-- (void)setHighlightedImage:(UIImage *)image { %orig; TTGChangedImage((UIView *)self); }
-- (void)setAnimationImages:(NSArray<UIImage *> *)images { %orig; TTGChangedImage((UIView *)self); }
-- (void)setHighlightedAnimationImages:(NSArray<UIImage *> *)images { %orig; TTGChangedImage((UIView *)self); }
-- (void)setHighlighted:(BOOL)highlighted { %orig; TTGChangedImage((UIView *)self); }
-- (void)startAnimating { %orig; TTGChangedImage((UIView *)self); }
-- (void)stopAnimating { %orig; TTGChangedImage((UIView *)self); }
-- (void)setTintColor:(UIColor *)color { %orig; TTGChangedImage((UIView *)self); }
-- (void)setAlpha:(CGFloat)alpha { %orig(TTGGuardRendererAlpha((UIView *)self, alpha)); TTGChangedImage((UIView *)self); }
-- (void)setHidden:(BOOL)hidden { %orig; TTGChangedImage((UIView *)self); }
-- (void)layoutSubviews { %orig; TTGChangedImage((UIView *)self); }
-- (void)didMoveToSuperview { %orig; TTGChangedImage((UIView *)self); }
+- (void)setImage:(UIImage *)image { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)setHighlightedImage:(UIImage *)image { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)setAnimationImages:(NSArray<UIImage *> *)images { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)setHighlightedAnimationImages:(NSArray<UIImage *> *)images { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)setHighlighted:(BOOL)highlighted { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)startAnimating { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)stopAnimating { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)setTintColor:(UIColor *)color { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)setAlpha:(CGFloat)alpha { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig(TTGGuardRendererAlpha((UIView *)self, alpha)); TTGChangedImage((UIView *)self); }
+- (void)setHidden:(BOOL)hidden { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)layoutSubviews { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
+- (void)didMoveToSuperview { if(!RC67HookAllowed(@"UIImageView"))return %orig; %orig; TTGChangedImage((UIView *)self); }
 %end
 
 static BOOL TTGVisible(UIView *view) {
@@ -1265,22 +1265,22 @@ static BOOL TTGFeedRoot(UIView *view) {
 static void TT122Track(UIViewController *c);
 static void TT122Recover(void);
 %hook AWEFeedCellViewController
-- (void)viewDidLayoutSubviews { %orig; UIViewController *c = (id)self; if (c.isViewLoaded) [[TTGFeedWatchdog shared] addRoot:c.view]; TT122Track(c); }
-- (void)viewDidAppear:(BOOL)animated { %orig; UIViewController *c = (id)self; if (c.isViewLoaded) [[TTGFeedWatchdog shared] addRoot:c.view]; TT122Track(c); }
-- (void)setModel:(id)model { %orig; UIViewController *c = (id)self; if (c.isViewLoaded) [[TTGFeedWatchdog shared] addRoot:c.view]; TT122Track(c); }
+- (void)viewDidLayoutSubviews { if(!RC67HookAllowed(@"AWEFeedCellViewController"))return %orig; %orig; UIViewController *c = (id)self; if (c.isViewLoaded) [[TTGFeedWatchdog shared] addRoot:c.view]; TT122Track(c); }
+- (void)viewDidAppear:(BOOL)animated { if(!RC67HookAllowed(@"AWEFeedCellViewController"))return %orig; %orig; UIViewController *c = (id)self; if (c.isViewLoaded) [[TTGFeedWatchdog shared] addRoot:c.view]; TT122Track(c); }
+- (void)setModel:(id)model { if(!RC67HookAllowed(@"AWEFeedCellViewController"))return %orig; %orig; UIViewController *c = (id)self; if (c.isViewLoaded) [[TTGFeedWatchdog shared] addRoot:c.view]; TT122Track(c); }
 %end
 %hook UICollectionViewCell
-- (void)didMoveToWindow { %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
-- (void)prepareForReuse { TT50Tree((UIView *)self);%orig;TT50Tree((UIView *)self); UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { TTGPrepareFeedActions(v); TT122Recover(); } }
+- (void)didMoveToWindow { if(!RC67HookAllowed(@"UICollectionViewCell"))return %orig; %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
+- (void)prepareForReuse { if(!RC67HookAllowed(@"UICollectionViewCell"))return %orig; TT50Tree((UIView *)self);%orig;TT50Tree((UIView *)self); UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { TTGPrepareFeedActions(v); TT122Recover(); } }
 %end
 %hook UITableViewCell
-- (void)prepareForReuse {TT50Tree((UIView *)self);%orig;TT50Tree((UIView *)self);}
-- (void)didMoveToWindow { %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
+- (void)prepareForReuse { if(!RC67HookAllowed(@"UITableViewCell"))return %orig;TT50Tree((UIView *)self);%orig;TT50Tree((UIView *)self);}
+- (void)didMoveToWindow { if(!RC67HookAllowed(@"UITableViewCell"))return %orig; %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
 %end
 // Inherited callbacks cover photo/ad variants without guessing their private names.
 %hook UIScrollView
-- (void)didMoveToWindow { %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
-- (void)setContentOffset:(CGPoint)offset {
+- (void)didMoveToWindow { if(!RC67HookAllowed(@"UIScrollView"))return %orig; %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
+- (void)setContentOffset:(CGPoint)offset { if(!RC67HookAllowed(@"UIScrollView"))return %orig;
     %orig;
     if (!self.dragging && !self.decelerating && TTGFeedRoot((id)self)) [[TTGFeedWatchdog shared] addRoot:(id)self];
 }
@@ -1291,36 +1291,36 @@ static void TT122Recover(void);
 #include "InterfaceStyle.inc"
 // Missing runtime classes are safely ignored by the Logos internal generator.
 %hook TTKTabBar
-- (void)layoutSubviews { AG66Restore((UIView *)self); %orig; AG66Apply((UIView *)self); }
+- (void)layoutSubviews { if(!RC67HookAllowed(@"TTKTabBar"))return %orig; AG66Restore((UIView *)self); %orig; AG66Apply((UIView *)self); }
 %end
 // Restore before native relayout so reused feed cells own their fresh paint.
 %hook TTKFeedInteractionRootView
-- (void)layoutSubviews { AG66CaptionRestore((UIView *)self); %orig; AG66CaptionApply((UIView *)self); }
+- (void)layoutSubviews { if(!RC67HookAllowed(@"TTKFeedInteractionRootView"))return %orig; AG66CaptionRestore((UIView *)self); %orig; AG66CaptionApply((UIView *)self); }
 %end
 %hook TTKFeedInteractionMainView
-- (void)layoutSubviews { AG66CaptionRestore((UIView *)self); %orig; AG66CaptionApply((UIView *)self); }
+- (void)layoutSubviews { if(!RC67HookAllowed(@"TTKFeedInteractionMainView"))return %orig; AG66CaptionRestore((UIView *)self); %orig; AG66CaptionApply((UIView *)self); }
 %end
 %hook TTKFeedInteractionBackgroundView
-- (void)layoutSubviews { AG66CaptionRestore((UIView *)self); %orig; AG66CaptionApply((UIView *)self); }
+- (void)layoutSubviews { if(!RC67HookAllowed(@"TTKFeedInteractionBackgroundView"))return %orig; AG66CaptionRestore((UIView *)self); %orig; AG66CaptionApply((UIView *)self); }
 %end
 #include "HierarchyDump.inc"
 #include "AutoCapture64.inc"
 #include "ReactionObserver.inc"
 %hook UIViewController
-- (void)presentViewController:(UIViewController *)controller animated:(BOOL)animated completion:(void (^)(void))completion {
+- (void)presentViewController:(UIViewController *)controller animated:(BOOL)animated completion:(void (^)(void))completion { if(!RC67HookAllowed(@"UIViewController"))return %orig;
     %orig;
     if(!JK64IgnoreController(controller))JK64Event(@"controller_present");
 }
-- (void)viewDidAppear:(BOOL)animated {%orig;if(!JK64IgnoreController(self))JK64Event(@"controller_appear");}
-- (void)didMoveToParentViewController:(UIViewController *)parent {%orig;if(parent&&!JK64IgnoreController(self))JK64Event(@"controller_child");}
+- (void)viewDidAppear:(BOOL)animated { if(!RC67HookAllowed(@"UIViewController"))return %orig;%orig;if(!JK64IgnoreController(self))JK64Event(@"controller_appear");}
+- (void)didMoveToParentViewController:(UIViewController *)parent { if(!RC67HookAllowed(@"UIViewController"))return %orig;%orig;if(parent&&!JK64IgnoreController(self))JK64Event(@"controller_child");}
 %end
 %hook UIView
-- (void)layoutSubviews {%orig;JK60BeforeDraw(self);TT50Lifecycle((UIView *)self);}
-- (void)didMoveToWindow {%orig;TT50Lifecycle((UIView *)self);if(self.window){TT48Added((UIView *)self);JK64Event(@"view_window");}else TT48Schedule();}
-- (void)addGestureRecognizer:(UIGestureRecognizer *)gesture {%orig;TT48ObserveGesture(gesture);}
+- (void)layoutSubviews { if(!RC67HookAllowed(@"UIView"))return %orig;%orig;JK60BeforeDraw(self);TT50Lifecycle((UIView *)self);}
+- (void)didMoveToWindow { if(!RC67HookAllowed(@"UIView"))return %orig;%orig;TT50Lifecycle((UIView *)self);if(self.window){TT48Added((UIView *)self);JK64Event(@"view_window");}else TT48Schedule();}
+- (void)addGestureRecognizer:(UIGestureRecognizer *)gesture { if(!RC67HookAllowed(@"UIView"))return %orig;%orig;TT48ObserveGesture(gesture);}
 %end
 %hook UIWindow
-- (void)sendEvent:(UIEvent *)event {
+- (void)sendEvent:(UIEvent *)event { if(!RC67HookAllowed(@"UIWindow"))return %orig;
     %orig;
     if(event.type!=UIEventTypeTouches)return;
     for(UITouch *touch in event.allTouches) {
@@ -1342,16 +1342,16 @@ static void TT122Recover(void);
 static void TTJokerPetSync(void) {[TTJokerPet shared].uiHidden=[TT122Hub shared].uiHidden;[[TTJokerPet shared] refresh];}
 #include "FeedTransitions65.inc"
 %hook AWENewFeedTableView
-- (void)layoutSubviews {
+- (void)layoutSubviews { if(!RC67HookAllowed(@"AWENewFeedTableView"))return %orig;
     JK65Install();
     JK65Before((UIScrollView *)self);
     %orig;
     JK65After((UIScrollView *)self);
 }
-- (void)willMoveToWindow:(UIWindow *)w {if(!w)JK65RestoreTable((UIView *)self);%orig;}
+- (void)willMoveToWindow:(UIWindow *)w { if(!RC67HookAllowed(@"AWENewFeedTableView"))return %orig;if(!w)JK65RestoreTable((UIView *)self);%orig;}
 %end
 %hook AWEAwemeModel
-- (id)initWithDictionary:(id)dictionary error:(id *)error {
+- (id)initWithDictionary:(id)dictionary error:(id *)error { if(!RC67HookAllowed(@"AWEAwemeModel"))return %orig;
     id result = %orig;
     // Inspect the initialized result, which may differ from self.
     if (result && TTExtraEnabled(@"tt.extra.noads") && TTExtraBool(result,NSSelectorFromString(@"isAds"))) return nil;
@@ -1366,45 +1366,45 @@ static void TT122Recover(void) {
 }
 
 %hook AWEFeedCellViewController
-- (void)viewWillAppear:(BOOL)animated { %orig; dispatch_async(dispatch_get_main_queue(), ^{ [[TT122Hub shared] track:(id)self]; }); }
-- (void)viewDidDisappear:(BOOL)animated { %orig; [[TT122Hub shared] closeMenu];TT122Recover(); }
+- (void)viewWillAppear:(BOOL)animated { if(!RC67HookAllowed(@"AWEFeedCellViewController"))return %orig; %orig; dispatch_async(dispatch_get_main_queue(), ^{ [[TT122Hub shared] track:(id)self]; }); }
+- (void)viewDidDisappear:(BOOL)animated { if(!RC67HookAllowed(@"AWEFeedCellViewController"))return %orig; %orig; [[TT122Hub shared] closeMenu];TT122Recover(); }
 %end
 %hook AWEFeedViewTemplateCell
-- (void)configWithModel:(id)model { %orig; [[TTStoryTools shared] attach:(id)self]; }
-- (void)configureWithModel:(id)model { %orig; [[TTStoryTools shared] attach:(id)self]; }
+- (void)configWithModel:(id)model { if(!RC67HookAllowed(@"AWEFeedViewTemplateCell"))return %orig; %orig; [[TTStoryTools shared] attach:(id)self]; }
+- (void)configureWithModel:(id)model { if(!RC67HookAllowed(@"AWEFeedViewTemplateCell"))return %orig; %orig; [[TTStoryTools shared] attach:(id)self]; }
 %end
 %hook TTKStoryDetailTableViewCell
-- (void)configWithModel:(id)model { %orig; [[TTStoryTools shared] attach:(id)self]; }
-- (void)configureWithModel:(id)model { %orig; [[TTStoryTools shared] attach:(id)self]; }
+- (void)configWithModel:(id)model { if(!RC67HookAllowed(@"TTKStoryDetailTableViewCell"))return %orig; %orig; [[TTStoryTools shared] attach:(id)self]; }
+- (void)configureWithModel:(id)model { if(!RC67HookAllowed(@"TTKStoryDetailTableViewCell"))return %orig; %orig; [[TTStoryTools shared] attach:(id)self]; }
 %end
 %hook AWEAwemeModel
-- (BOOL)progressBarVisible { return TTExtraEnabled(@"tt.extra.progress") ? YES : %orig; }
-- (BOOL)progressBarDraggable { return TTExtraEnabled(@"tt.extra.progress") ? YES : %orig; }
+- (BOOL)progressBarVisible { if(!RC67HookAllowed(@"AWEAwemeModel"))return %orig; return TTExtraEnabled(@"tt.extra.progress") ? YES : %orig; }
+- (BOOL)progressBarDraggable { if(!RC67HookAllowed(@"AWEAwemeModel"))return %orig; return TTExtraEnabled(@"tt.extra.progress") ? YES : %orig; }
 %end
 %hook AWEPlayInteractionWarningElementView
-- (id)warningLabel { return TTExtraEnabled(@"tt.extra.feedWarnings") ? nil : %orig; }
-- (id)warningImage { return TTExtraEnabled(@"tt.extra.feedWarnings") ? nil : %orig; }
+- (id)warningLabel { if(!RC67HookAllowed(@"AWEPlayInteractionWarningElementView"))return %orig; return TTExtraEnabled(@"tt.extra.feedWarnings") ? nil : %orig; }
+- (id)warningImage { if(!RC67HookAllowed(@"AWEPlayInteractionWarningElementView"))return %orig; return TTExtraEnabled(@"tt.extra.feedWarnings") ? nil : %orig; }
 %end
 %hook AWEPlayVideoPlayerController
-- (void)playerWillLoopPlaying:(id)player {
+- (void)playerWillLoopPlaying:(id)player { if(!RC67HookAllowed(@"AWEPlayVideoPlayerController"))return %orig;
     if (TTExtraEnabled(@"tt.extra.autoScroll") && TTExtraScrollNext(self)) return;
     %orig;
 }
 %end
 %hook AWEProfileImagePreviewView
-- (id)initWithFrame:(CGRect)frame image:(id)image imageURL:(id)url backgroundColor:(id)color userID:(id)userID type:(NSUInteger)type {
+- (id)initWithFrame:(CGRect)frame image:(id)image imageURL:(id)url backgroundColor:(id)color userID:(id)userID type:(NSUInteger)type { if(!RC67HookAllowed(@"AWEProfileImagePreviewView"))return %orig;
     id result=%orig;[[TTProfileTools shared] attachImage:result];return result;
 }
 %end
 %hook AWETextInputController
-- (NSUInteger)maxLength {
+- (NSUInteger)maxLength { if(!RC67HookAllowed(@"AWETextInputController"))return %orig;
     NSUInteger original=%orig;
     return TTExtraEnabled(@"tt.extra.longComments") ? MAX(original,(NSUInteger)240) : original;
 }
 %end
 %hook TIKTOKProfileHeaderView
-- (void)layoutSubviews { %orig; TTProfileBadge((id)self); }
-- (id)initWithFrame:(CGRect)frame {
+- (void)layoutSubviews { if(!RC67HookAllowed(@"TIKTOKProfileHeaderView"))return %orig; %orig; TTProfileBadge((id)self); }
+- (id)initWithFrame:(CGRect)frame { if(!RC67HookAllowed(@"TIKTOKProfileHeaderView"))return %orig;
     id result=%orig;[[TTProfileTools shared] attachBio:result];return result;
 }
 %end

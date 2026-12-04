@@ -5,6 +5,13 @@
     NSDictionary *bad=@{@"version":@[@YES,@0,@1.5,@"1"],@"glass_enabled":@[@1,@"true",NSNull.null],@"style":@[@"bad",@1],@"tint_color":@[@"red",@"#FFFFFG",@"#12345"],@"opacity":@[@YES,@(-.1),@1.01,@"1"],@"hide_caption_gradient":@[@0],@"floating_capsule":@[@"yes"],@"hide_labels":@[@1]};
     for(NSString *key in bad)for(id value in bad[key]){NSMutableDictionary *obj=[valid mutableCopy];obj[key]=value;Check(RC67Validate(obj)==nil,@"67 strict field validation");}
     NSMutableDictionary *extra=[valid mutableCopy];extra[@"url"]=@"https://example.org";Check(!RC67Validate(extra),@"67 unknown keys rejected");
+    NSMutableDictionary *extended=[valid mutableCopy];
+    [extended addEntriesFromDictionary:@{@"hide_top_shop":@YES,@"hide_top_live":@NO,@"capsule_height":@60,@"capsule_inset":@16,@"corner_radius":@20,@"kill_switches":@{@"all":@NO,@"TTKTabBar":@YES},@"notice_message":@"تحديث تجريبي",@"latest_dylib_version":@"68.0.1"}];
+    Check(RC67Validate(extended)!=nil,@"67 valid extended config");
+    RC67Values=extended;Check(!RC67HookAllowed(@"TTKTabBar")&&RC67HookAllowed(@"UIView"),@"67 per class safety bypass");
+    extended[@"kill_switches"]=@{@"all":@YES};RC67Values=extended;Check(!RC67HookAllowed(@"UIView"),@"67 master safety bypass");
+    for(NSString *k in @[@"capsule_height",@"capsule_inset",@"corner_radius"]){NSMutableDictionary *badSize=[valid mutableCopy];badSize[k]=@1000;Check(!RC67Validate(badSize),@"67 bounded geometry");}
+    NSMutableDictionary *badKill=[valid mutableCopy];badKill[@"kill_switches"]=@{@"unknown":@YES};Check(!RC67Validate(badKill),@"67 unknown hook rejected");
     RC67Values=valid;
     NSString *key=@"alaa_tt_remote_test_only";
     [D() removeObjectForKey:key];Check([RC67Value(key,@"glass_enabled") boolValue],@"67 remote default applies");

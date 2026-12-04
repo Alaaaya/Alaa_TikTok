@@ -168,15 +168,15 @@ static void AG66Apply(UIView *bar) {
         UIView *wrapper=bar.superview;
         if(wrapper && wrapper.bounds.size.height<=bar.bounds.size.height+20 &&
            [NSStringFromClass(wrapper.class) containsString:@"TabBar"])AG66Paint(s,wrapper.layer,NO);
-        CGFloat w=bar.bounds.size.width,h=MIN(62,bar.bounds.size.height);
-        CGFloat inset=TTGFloating()?16:0;
+        CGFloat w=bar.bounds.size.width,h=MIN(RC67Number(@"capsule_height",62),bar.bounds.size.height);
+        CGFloat inset=TTGFloating()?RC67Number(@"capsule_inset",16):0;
         CGRect pill=CGRectMake(inset,MAX(0,bar.bounds.size.height-bar.window.safeAreaInsets.bottom-h+13),w-inset*2,h);
         // Never put controls below the native hit-test region on older devices.
         pill.origin.y=MIN(pill.origin.y,MAX(0,bar.bounds.size.height-h));
         UIVisualEffectView *glass=s.glass;glass.effect=AG66Effect();glass.userInteractionEnabled=NO;glass.accessibilityElementsHidden=YES;
-        glass.tag=0x61A55;glass.frame=pill;glass.layer.cornerRadius=TTGFloating()?h/2:0;
+        glass.tag=0x61A55;glass.frame=pill;glass.layer.cornerRadius=TTGFloating()?MIN(RC67Number(@"corner_radius",h/2),h/2):0;
         glass.layer.cornerCurve=kCACornerCurveContinuous;glass.clipsToBounds=YES;
-        TTGCapsule(glass,TTGFloating());
+        if(!RC67Read()[@"corner_radius"])TTGCapsule(glass,TTGFloating());
         if(UIAccessibilityIsReduceTransparencyEnabled())glass.contentView.backgroundColor=UIColor.secondarySystemBackgroundColor;
         else glass.contentView.backgroundColor=UIColor.clearColor;
         if(glass.superview!=bar)[bar insertSubview:glass atIndex:0];

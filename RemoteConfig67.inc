@@ -2,11 +2,26 @@
 static void TTGRefreshAll(void);
 static void JKStyleApplyAll(void);
 static NSDictionary *RC67Values;
+static void RC67Extras(void);
+static NSString *const RC67DylibVersion=@"67.0.0";
 static NSString *const RC67Cache=@"alaa_tt_remote_config_v1";
 static NSDictionary *RC67Validate(id obj) {
     if(![obj isKindOfClass:NSDictionary.class])return nil;
     NSSet *keys=[NSSet setWithArray:@[@"version",@"glass_enabled",@"style",@"tint_color",@"opacity",@"hide_caption_gradient",@"floating_capsule",@"hide_labels"]];
-    if(![[NSSet setWithArray:[obj allKeys]] isEqual:keys])return nil;
+    NSSet *optional=[NSSet setWithArray:@[@"hide_top_shop",@"hide_top_live",@"capsule_height",@"capsule_inset",@"corner_radius",@"kill_switches",@"notice_message",@"latest_dylib_version"]];
+    NSMutableSet *all=[keys mutableCopy];[all unionSet:optional];
+    if(![keys isSubsetOfSet:[NSSet setWithArray:[obj allKeys]]])return nil;
+    for(id key in [obj allKeys])if(![all containsObject:key])return nil;
+    for(NSString *k in @[@"hide_top_shop",@"hide_top_live"])if(obj[k]&&CFGetTypeID((__bridge CFTypeRef)obj[k])!=CFBooleanGetTypeID())return nil;
+    NSDictionary *ranges=@{@"capsule_height":@[@44,@80],@"capsule_inset":@[@0,@40],@"corner_radius":@[@0,@40]};
+    for(NSString *k in ranges)if(obj[k]){id n=obj[k];if(![n isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)n)==CFBooleanGetTypeID()||!isfinite([n doubleValue])||[n doubleValue]<[ranges[k][0] doubleValue]||[n doubleValue]>[ranges[k][1] doubleValue])return nil;}
+    if(obj[@"notice_message"]&&(![obj[@"notice_message"] isKindOfClass:NSString.class]||[obj[@"notice_message"] length]>200||[obj[@"notice_message"] rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound))return nil;
+    if(obj[@"latest_dylib_version"]){id v=obj[@"latest_dylib_version"];if(![v isKindOfClass:NSString.class]||[v length]>20||[v rangeOfString:@"^[0-9]{1,5}(\\.[0-9]{1,5}){0,2}$" options:NSRegularExpressionSearch].location==NSNotFound)return nil;}
+    if(obj[@"kill_switches"]){
+        if(![obj[@"kill_switches"] isKindOfClass:NSDictionary.class])return nil;
+        NSSet *allowed=[NSSet setWithArray:@[@"all",@"AWEAwemeModel",@"AWEFeedCellViewController",@"AWEFeedSlidingScrollView",@"AWEFeedVideoButton",@"AWEFeedViewTemplateCell",@"AWENewFeedTableView",@"AWENormalModeTabBarController",@"AWEPlayInteractionWarningElementView",@"AWEPlayVideoPlayerController",@"AWEPlayVideoPlayerControllerBackgroundView",@"AWEProfileImagePreviewView",@"AWETextInputController",@"CALayer",@"MTKView",@"TIKTOKProfileHeaderView",@"TTKFeedInteractionBackgroundView",@"TTKFeedInteractionMainView",@"TTKFeedInteractionRootView",@"TTKFeedPlayerContainerView",@"TTKMediaBusinessCoverImageView",@"TTKStoryDetailTableViewCell",@"TTKTabBar",@"TTMetalView",@"TTPlayerView",@"UIButton",@"UICollectionViewCell",@"UIImageView",@"UIScrollView",@"UITabBar",@"UITableViewCell",@"UIView",@"UIViewController",@"UIWindow"]];
+        for(id k in obj[@"kill_switches"])if(![allowed containsObject:k]||CFGetTypeID((__bridge CFTypeRef)obj[@"kill_switches"][k])!=CFBooleanGetTypeID())return nil;
+    }
     id version=obj[@"version"];
     if(![version isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)version)==CFBooleanGetTypeID()||[version doubleValue]!=floor([version doubleValue])||[version doubleValue]<1||[version doubleValue]>2147483647)return nil;
     for(NSString *k in @[@"glass_enabled",@"hide_caption_gradient",@"floating_capsule",@"hide_labels"])
@@ -31,6 +46,13 @@ static id RC67Local(NSString *key) {
 static id RC67Value(NSString *local,NSString *remote) {
     return RC67Local(local)?:RC67Read()[remote];
 }
+static BOOL RC67HookAllowed(NSString *key) {
+    NSDictionary *kills=RC67Read()[@"kill_switches"];
+    return ![kills[@"all"] boolValue]&&![kills[key] boolValue];
+}
+static CGFloat RC67Number(NSString *key,CGFloat fallback) {
+    id n=RC67Read()[key];return n?[n doubleValue]:fallback;
+}
 static void RC67Material(UIVisualEffectView *glass) {
     NSDictionary *r=RC67Read();
     glass.alpha=(r[@"opacity"]&&!RC67Local(@"tt61.glass"))?[r[@"opacity"] doubleValue]:1;
@@ -39,6 +61,7 @@ static void RC67Material(UIVisualEffectView *glass) {
         glass.contentView.backgroundColor=[UIColor colorWithRed:((rgb>>16)&255)/255.0 green:((rgb>>8)&255)/255.0 blue:(rgb&255)/255.0 alpha:.18];
     }
 }
+#include "RemoteUI67.inc"
 @interface RC67Fetch:NSObject<NSURLSessionDataDelegate>
 @property(nonatomic,strong) NSMutableData *bytes;
 @property(nonatomic,strong) NSURLSession *session;
@@ -59,7 +82,7 @@ static void RC67Material(UIVisualEffectView *glass) {
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
     NSDictionary *valid=error?nil:RC67Validate([NSJSONSerialization JSONObjectWithData:self.bytes options:0 error:nil]);
     if(valid)dispatch_async(dispatch_get_main_queue(),^{
-        RC67Values=valid;[D() setObject:valid forKey:RC67Cache];TTGRefreshAll();JKStyleApplyAll();
+        RC67Values=valid;[D() setObject:valid forKey:RC67Cache];TTGRefreshAll();JKStyleApplyAll();RC67Extras();
     });
     [session finishTasksAndInvalidate];self.session=nil;
 }
@@ -70,6 +93,8 @@ __attribute__((constructor)) static void RC67Start(void) {
         // No synchronous networking, waits, or UIKit work on the loader thread.
         dispatch_async(dispatch_get_main_queue(),^{
             RC67Read();
+            [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note){RC67Extras();}];
+            RC67Extras();
             NSURLSessionConfiguration *cfg=NSURLSessionConfiguration.ephemeralSessionConfiguration;
             cfg.timeoutIntervalForRequest=4;cfg.timeoutIntervalForResource=6;
             cfg.HTTPCookieStorage=nil;cfg.HTTPShouldSetCookies=NO;cfg.URLCredentialStorage=nil;cfg.URLCache=nil;

@@ -1,5 +1,7 @@
 from pathlib import Path
+import re
 s=Path('AppleGlass66.inc').read_text();t=Path('Tweak.x').read_text();i=Path('InterfaceStyle.inc').read_text()
+t=re.sub(r' if\(!RC67HookAllowed\(@"[A-Za-z0-9_]+"\)\)return %orig;','',t)
 for token in ['TTKTabBarButton','AWETabBarPlusButton','buttons.count!=5','AG66Restore','AG66Busy','UIBlurEffectStyleSystemChromeMaterial','UIGlassEffect','effectWithStyle:','iOS 26.0','AG66Save','weakToStrongObjectsMapTable']:
  assert token in s,token
 for bad in ['addTarget:','sendActionsForControlEvents:','addGestureRecognizer:','setText:','setImage:','timerWithTimeInterval','CADisplayLink']:
