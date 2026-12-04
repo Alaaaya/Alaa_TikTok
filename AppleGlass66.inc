@@ -103,7 +103,7 @@ static void AG66CaptionApply(UIView *v) {
     NSString *n=NSStringFromClass(v.class);
     if(![@[@"TTKFeedInteractionRootView",@"TTKFeedInteractionMainView",@"TTKFeedInteractionBackgroundView"] containsObject:n])return;
     AG66CaptionRestore(v);
-    if(!TTGEnabled()||!PB(@"alaa_tt_hide_caption_gradient",YES)||!v.window)return;
+    if(!RC67HookAllowed(n)||!TTGEnabled()||!PB(@"alaa_tt_hide_caption_gradient",YES)||!v.window)return;
     AG66State *s=[AG66State new];s.views=[NSMapTable weakToStrongObjectsMapTable];
     objc_setAssociatedObject(v,AG66CaptionKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     NSUInteger budget=192;AG66CaptionLayers(s,v.layer,v,0,&budget);
@@ -144,7 +144,7 @@ static void AG66Apply(UIView *bar) {
         if(TTGEnabled())JK59Dock(bar,NO);
         UIVisualEffectView *reuse=objc_getAssociatedObject(bar,AG66GlassKey);
         AG66Restore(bar);
-        if(!TTGEnabled() || !bar.window || bar.hidden){
+        if(!RC67HookAllowed(@"TTKTabBar") || !TTGEnabled() || !bar.window || bar.hidden){
             [reuse removeFromSuperview];objc_setAssociatedObject(bar,AG66GlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);return;
         }
         NSMutableArray<UIView *> *buttons=[NSMutableArray array];
@@ -177,6 +177,8 @@ static void AG66Apply(UIView *bar) {
         glass.tag=0x61A55;glass.frame=pill;glass.layer.cornerRadius=TTGFloating()?MIN(RC67Number(@"corner_radius",h/2),h/2):0;
         glass.layer.cornerCurve=kCACornerCurveContinuous;glass.clipsToBounds=YES;
         if(!RC67Read()[@"corner_radius"])TTGCapsule(glass,TTGFloating());
+        else if([glass respondsToSelector:NSSelectorFromString(@"setCornerConfiguration:")])
+            ((void(*)(id,SEL,id))objc_msgSend)(glass,NSSelectorFromString(@"setCornerConfiguration:"),nil);
         if(UIAccessibilityIsReduceTransparencyEnabled())glass.contentView.backgroundColor=UIColor.secondarySystemBackgroundColor;
         else glass.contentView.backgroundColor=UIColor.clearColor;
         if(glass.superview!=bar)[bar insertSubview:glass atIndex:0];
