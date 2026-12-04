@@ -103,7 +103,7 @@ static void AG66CaptionApply(UIView *v) {
     NSString *n=NSStringFromClass(v.class);
     if(![@[@"TTKFeedInteractionRootView",@"TTKFeedInteractionMainView",@"TTKFeedInteractionBackgroundView"] containsObject:n])return;
     AG66CaptionRestore(v);
-    if(!TTGEnabled()||TTGStyle()!=0||!PB(@"alaa_tt_hide_caption_gradient",YES)||!v.window)return;
+    if(!TTGEnabled()||!PB(@"alaa_tt_hide_caption_gradient",YES)||!v.window)return;
     AG66State *s=[AG66State new];s.views=[NSMapTable weakToStrongObjectsMapTable];
     objc_setAssociatedObject(v,AG66CaptionKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     NSUInteger budget=192;AG66CaptionLayers(s,v.layer,v,0,&budget);
@@ -117,6 +117,8 @@ static void AG66CaptionApply(UIView *v) {
     }
 }
 static UIVisualEffect *AG66Effect(void) {
+    if(TTGStyle()==1)return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
+    if(TTGStyle()==2)return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight];
     // Public API, runtime lookup keeps iOS 15 compatibility and older SDK builds.
     Class c=NSClassFromString(@"UIGlassEffect");SEL make=NSSelectorFromString(@"effectWithStyle:");
     if(@available(iOS 26.0,*)) {
@@ -128,16 +130,21 @@ static UIVisualEffect *AG66Effect(void) {
     }
     return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial];
 }
+static void AG67Labels(AG66State *s,UIView *v,NSUInteger depth) {
+    if(depth>4)return;
+    if([v isKindOfClass:UILabel.class]){AG66Save(s,v);if(TTGNoLabels())v.alpha=0;return;}
+    for(UIView *c in v.subviews)AG67Labels(s,c,depth+1);
+}
 static void AG66Apply(UIView *bar) {
     if(![NSStringFromClass(bar.class) isEqualToString:@"TTKTabBar"] ||
        [objc_getAssociatedObject(bar,AG66Busy) boolValue])return;
     objc_setAssociatedObject(bar,AG66Busy,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     @try {
         // Release the previous Alaa-style imitation before taking ownership.
-        if(TTGEnabled() && TTGStyle()==0)JK59Dock(bar,NO);
+        if(TTGEnabled())JK59Dock(bar,NO);
         UIVisualEffectView *reuse=objc_getAssociatedObject(bar,AG66GlassKey);
         AG66Restore(bar);
-        if(!TTGEnabled() || TTGStyle()!=0 || !bar.window || bar.hidden){
+        if(!TTGEnabled() || !bar.window || bar.hidden){
             [reuse removeFromSuperview];objc_setAssociatedObject(bar,AG66GlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);return;
         }
         NSMutableArray<UIView *> *buttons=[NSMutableArray array];
@@ -166,7 +173,7 @@ static void AG66Apply(UIView *bar) {
         CGRect pill=CGRectMake(inset,MAX(0,bar.bounds.size.height-bar.window.safeAreaInsets.bottom-h+13),w-inset*2,h);
         // Never put controls below the native hit-test region on older devices.
         pill.origin.y=MIN(pill.origin.y,MAX(0,bar.bounds.size.height-h));
-        UIVisualEffectView *glass=s.glass;glass.userInteractionEnabled=NO;glass.accessibilityElementsHidden=YES;
+        UIVisualEffectView *glass=s.glass;glass.effect=AG66Effect();glass.userInteractionEnabled=NO;glass.accessibilityElementsHidden=YES;
         glass.tag=0x61A55;glass.frame=pill;glass.layer.cornerRadius=TTGFloating()?h/2:0;
         glass.layer.cornerCurve=kCACornerCurveContinuous;glass.clipsToBounds=YES;
         TTGCapsule(glass,TTGFloating());
@@ -182,7 +189,7 @@ static void AG66Apply(UIView *bar) {
             CGFloat bh=MIN(49,pill.size.height);
             b.layer.sublayerTransform=CATransform3DIdentity;
             b.frame=CGRectMake(pill.origin.x+4+slot*i,pill.origin.y+(h-bh)/2,slot,bh);
-            [b setNeedsLayout];[b layoutIfNeeded];
+            [b setNeedsLayout];[b layoutIfNeeded];AG67Labels(s,b,0);
         }
         // Preserve existing optional glass adjustment and custom bar color tools.
         JK61Register(glass,nil,@"apple-native-dock");JK61BarApply(bar);RC67Material(glass);

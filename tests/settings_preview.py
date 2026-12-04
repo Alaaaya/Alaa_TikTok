@@ -16,6 +16,7 @@ static NSUserDefaults *D(void){return NSUserDefaults.standardUserDefaults;}
 static BOOL PB(NSString *key,BOOL fallback){id v=[D() objectForKey:key];return v?[v boolValue]:fallback;}
 #define TTGEnabled() PB(kPrefEnabled,YES)
 #define TTGFloating() PB(kPrefFloating,YES)
+#define TTGNoLabels() PB(kPrefLabels,YES)
 static void TTGCapsule(UIView *v, BOOL on) {
     if (!on || ![v respondsToSelector:NSSelectorFromString(@"setCornerConfiguration:")]) return;
     Class cc = NSClassFromString(@"UICornerConfiguration");
@@ -194,6 +195,7 @@ static void AG66Fixture(UIWindow *window) {
     backdrop.colors=@[(id)UIColor.systemTealColor.CGColor,(id)UIColor.systemOrangeColor.CGColor,(id)UIColor.systemBlueColor.CGColor];
     [self.window.layer insertSublayer:backdrop atIndex:0];
     TTGSettingsController *vc=[TTGSettingsController new];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
+    #include "remote67_smoke.inc"
     AG66Fixture(self.window);
     if([NSProcessInfo.processInfo.arguments containsObject:@"--glass-only"]){
         TT122Hub *hub=[TT122Hub new];hub.overlay=[[TT122Passthrough alloc] initWithFrame:self.window.bounds];[self.window addSubview:hub.overlay];
@@ -288,7 +290,6 @@ static void AG66Fixture(UIWindow *window) {
         JK62SetStyle(0);
         #include "sheet_smoke.inc"
         #include "glass61_smoke.inc"
-        #include "remote67_smoke.inc"
         #include "feed65_smoke.inc"
         Shot(vc,@"home");
         for(NSInteger page=0;page<8;page++){

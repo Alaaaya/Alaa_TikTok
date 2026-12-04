@@ -226,7 +226,7 @@ static void TTGExtend(UIView *v, CGFloat barTop, CGFloat bottom, UIView *skip, i
 - (void)ttg_applyGlass {
     // The device has both a fake UIKit bar and the real five-button TTKTabBar.
     NSString *actualClass=NSStringFromClass(self.class);
-    if ([actualClass isEqualToString:@"TTKFakeTabBar"] || ([actualClass isEqualToString:@"TTKTabBar"] && TTGStyle()==0)) {
+    if ([actualClass isEqualToString:@"TTKFakeTabBar"] || [actualClass isEqualToString:@"TTKTabBar"]) {
         [[self viewWithTag:kGlassTag] removeFromSuperview];
         [[self viewWithTag:kSelTag] removeFromSuperview];
         objc_setAssociatedObject(self,&kBtnsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);

@@ -1,5 +1,6 @@
 // Declarative appearance only. No identifiers, executable content, or telemetry.
 static void TTGRefreshAll(void);
+static void JKStyleApplyAll(void);
 static NSDictionary *RC67Values;
 static NSString *const RC67Cache=@"alaa_tt_remote_config_v1";
 static NSDictionary *RC67Validate(id obj) {
@@ -58,7 +59,7 @@ static void RC67Material(UIVisualEffectView *glass) {
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
     NSDictionary *valid=error?nil:RC67Validate([NSJSONSerialization JSONObjectWithData:self.bytes options:0 error:nil]);
     if(valid)dispatch_async(dispatch_get_main_queue(),^{
-        RC67Values=valid;[D() setObject:valid forKey:RC67Cache];TTGRefreshAll();
+        RC67Values=valid;[D() setObject:valid forKey:RC67Cache];TTGRefreshAll();JKStyleApplyAll();
     });
     [session finishTasksAndInvalidate];self.session=nil;
 }

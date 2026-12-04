@@ -5,7 +5,7 @@ for token in ['TTKTabBarButton','AWETabBarPlusButton','buttons.count!=5','AG66Re
 for bad in ['addTarget:','sendActionsForControlEvents:','addGestureRecognizer:','setText:','setImage:','timerWithTimeInterval','CADisplayLink']:
  assert bad not in s,bad
 assert '%hook TTKTabBar\n- (void)layoutSubviews { AG66Restore((UIView *)self); %orig; AG66Apply((UIView *)self); }' in t
-assert 'JK59Dock(v,al && !(TTGEnabled() && TTGStyle()==0))' in i
+assert 'JK59Dock(v,al && !TTGEnabled())' in i
 assert 'TTKFakeTabBar' in t[t.index('- (void)ttg_applyGlass {'):][:900]
 assert 'AG66Apply(v)' in i
 print('PASS Apple native glass source guards, observed real controls, reversible ownership, fake-bar exclusion, no synthetic taps')

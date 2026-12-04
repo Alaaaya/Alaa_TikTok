@@ -581,7 +581,7 @@ static void JKInstaPass(UIView *v,BOOL on,NSUInteger depth){
     } else if([n isEqualToString:@"TTKTabBar"] || [n isEqualToString:@"TTKFeedTabCornerItemView"] || [n isEqualToString:@"TikTokFeedTabControl"] || [n isEqualToString:@"AWEPlayInteractionFollowPromptView"]){
         BOOL al=on && JKAlaa();
         if([n isEqualToString:@"TTKTabBar"]){
-            JK59Dock(v,al && !(TTGEnabled() && TTGStyle()==0));
+            JK59Dock(v,al && !TTGEnabled());
             static const void *kT=&kT;
             if(al){if(!objc_getAssociatedObject(v,kT))objc_setAssociatedObject(v,kT,v.tintColor?:(id)NSNull.null,OBJC_ASSOCIATION_RETAIN_NONATOMIC);v.tintColor=[UIColor colorWithRed:1 green:.71 blue:.278 alpha:1];}
             else{id o=objc_getAssociatedObject(v,kT);if(o){v.tintColor=o==NSNull.null?nil:o;objc_setAssociatedObject(v,kT,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}}
