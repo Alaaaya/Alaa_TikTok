@@ -8,9 +8,15 @@
 static NSString *kPrefEnabled=@"enabled",*kPrefFloating=@"floating",*kPrefUnder=@"under",*kPrefLabels=@"labels",*kPrefStyle=@"style";
 static NSInteger kGlassTag=777,kSelTag=778;
 static NSUserDefaults *D(void){return NSUserDefaults.standardUserDefaults;}
+#define RC67_TEST 1
+#ifndef RC67_REMOTE_ENABLED
+#define RC67_REMOTE_ENABLED 1
+#endif
+#include "../RemoteConfig67.inc"
 static BOOL PB(NSString *key,BOOL fallback){id v=[D() objectForKey:key];return v?[v boolValue]:fallback;}
 #define TTGEnabled() PB(kPrefEnabled,YES)
 #define TTGFloating() PB(kPrefFloating,YES)
+#define TTGNoLabels() PB(kPrefLabels,YES)
 static void TTGCapsule(UIView *v, BOOL on) {
     if (!on || ![v respondsToSelector:NSSelectorFromString(@"setCornerConfiguration:")]) return;
     Class cc = NSClassFromString(@"UICornerConfiguration");
@@ -1041,6 +1047,7 @@ static void AG66Fixture(UIWindow *window) {
     backdrop.colors=@[(id)UIColor.systemTealColor.CGColor,(id)UIColor.systemOrangeColor.CGColor,(id)UIColor.systemBlueColor.CGColor];
     [self.window.layer insertSublayer:backdrop atIndex:0];
     TTGSettingsController *vc=[TTGSettingsController new];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
+    #include "remote67_smoke.inc"
     AG66Fixture(self.window);
     if([NSProcessInfo.processInfo.arguments containsObject:@"--glass-only"]){
         TT122Hub *hub=[TT122Hub new];hub.overlay=[[TT122Passthrough alloc] initWithFrame:self.window.bounds];[self.window addSubview:hub.overlay];

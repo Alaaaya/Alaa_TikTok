@@ -1,8 +1,11 @@
 // Real UIKit actions, nested native labels and real AVPlayer public state.
 {
-    // Legacy Joker dock fixture must explicitly select the non-native-glass
-    // renderer. The native renderer now owns style 0 and is tested separately.
-    id priorGlassStyle=[D() objectForKey:kPrefStyle];[D() setInteger:1 forKey:kPrefStyle];
+    // The legacy dock is active only with the glass renderer disabled.
+    // Selecting a dark/light glass style does not disable TTGEnabled().
+    // AG66Fixture separately checks the enabled native-glass renderer.
+    id priorGlassEnabled=[D() objectForKey:kPrefEnabled];
+    [D() setBool:NO forKey:kPrefEnabled];
+    Check(!TTGEnabled(),@"59 legacy dock fixture disables competing glass renderer");
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"tt122.position.9156"];
     [tab removeFromSuperview];
     banner.text=@"Joker 59 simulator TEST DATA\nNative controls fixture, NOT real TikTok";
@@ -107,6 +110,6 @@
     Check(CGAffineTransformIsIdentity(fr.transform) && avatar.alpha==1 && music.alpha==1 && follow.userInteractionEnabled,@"59 default restores rail geometry avatar follow music");
     ShotView(self.window,@"59-restored-default");
     [active pause];[inactive pause];[fake removeFromSuperview];[dock removeFromSuperview];[pv removeFromSuperview];[off removeFromSuperview];
-    if(priorGlassStyle)[D() setObject:priorGlassStyle forKey:kPrefStyle];else[D() removeObjectForKey:kPrefStyle];
+    if(priorGlassEnabled)[D() setObject:priorGlassEnabled forKey:kPrefEnabled];else[D() removeObjectForKey:kPrefEnabled];
     NSLog(@"PASS 59 native dock actions and labels, real AVPlayer rate/mute readback, offscreen rejection, full rail collapse, eye independence, default restoration");
 }
