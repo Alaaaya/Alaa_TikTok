@@ -55,7 +55,8 @@ surface.hidden=NO;[pet scanSurfaces];[surface removeFromSuperview];surface=nil;
 Check([pet surfaces].count==0,@"surface references do not retain recycled UI");
 NSMutableSet *seen=[NSMutableSet new];pet.randomSeed=77;
 for(int i=0;i<1000;i++){[pet chooseFloor];[seen addObject:pet.behavior];}
-Check(seen.count==13,@"all weighted floor behaviours reachable");
+NSSet *expectedFloor=[NSSet setWithArray:@[@"stand",@"walk",@"run",@"dash",@"sit",@"lookup",@"dangle",@"lie",@"crawl",@"jump",@"spin",@"sprawl",@"trip",@"bounce"]];
+Check([seen isEqualToSet:expectedFloor],@"all fourteen weighted floor behaviours reachable exactly");
 pet.sprite.center=CGPointMake(160,bottom);[pet begin:@"stand" duration:10000];pet.nextScan=0;
 for(int i=0;i<3000;i++){
     [pet advance:.033];

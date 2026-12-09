@@ -67,6 +67,9 @@ trap capture_fixture EXIT
 set +e
 python3 tests/bounded_simctl.py 240 launch --console "$UDID" test.joker.preview "$@" 2>&1 | tee /tmp/joker-preview.log
 LAUNCH_STATUS=${PIPESTATUS[0]}
+# simctl may return zero even when the app exits with an assertion failure.
+# Never start modal fixtures after a failed synthetic launch.
+if grep -q 'FAIL ' /tmp/joker-preview.log; then LAUNCH_STATUS=1; fi
 if [ "$LAUNCH_STATUS" -eq 0 ] && [ -z "${1:-}" ]; then
   # Fresh process, same production controller and strict modal assertions.
   python3 tests/bounded_simctl.py 120 launch --console "$UDID" test.joker.preview --native-presentations-only 2>&1 | tee -a /tmp/joker-preview.log
