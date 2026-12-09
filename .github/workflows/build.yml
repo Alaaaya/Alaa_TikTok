@@ -52,12 +52,14 @@ jobs:
         with:
           name: Alaa_TikTok
           path: out/
+      - name: Production dylib launch and native hook smoke
+        run: bash tests/launch_smoke.sh
       - name: Media pipeline smoke tests
         run: |
           clang -fobjc-arc -Wno-deprecated-declarations -framework Foundation -framework AVFoundation -framework CoreVideo -framework CoreMedia tests/media_smoke.m -o /tmp/alaa-media-test
           /tmp/alaa-media-test
       - name: Targeted glass, caption and restore UIKit regressions
-        run: bash tests/settings_preview.sh --glass-only
+        run: bash tests/settings_preview.sh --local-only
       - name: UIKit category and custom-art smoke
         run: bash tests/settings_preview.sh
       - uses: actions/upload-artifact@v4

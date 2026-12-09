@@ -1,3 +1,4 @@
+#if RC67_REMOTE_ENABLED
 {
     NSDictionary *valid=@{@"version":@1,@"glass_enabled":@YES,@"style":@"glass",@"tint_color":@"#FFFFFF",@"opacity":@1,@"hide_caption_gradient":@YES,@"floating_capsule":@YES,@"hide_labels":@YES};
     Check(RC67Validate(valid)!=nil,@"67 valid schema");
@@ -21,3 +22,18 @@
     [D() setObject:@{@"version":@1} forKey:RC67Cache];RC67Values=nil;Check(RC67Read().count==0,@"67 corrupt cache fail open");
     [D() removeObjectForKey:RC67Cache];RC67Values=@{};
 }
+#else
+{
+    // Even a previously cached global kill switch cannot affect release startup.
+    [D() setObject:@{@"kill_switches":@{@"all":@YES},@"version":@"invalid"} forKey:RC67Cache];
+    RC67Values=@{@"kill_switches":@{@"all":@YES}};
+    Check(RC67Read().count==0,@"67 release ignores remote cache and in-memory values");
+    Check(RC67HookAllowed(@"UIView")&&RC67HookAllowed(@"CALayer")&&RC67HookAllowed(@"TTKTabBar"),@"67 release hooks have no remote defaults dependency");
+    Check(RC67Number(@"capsule_height",62)==62,@"67 release geometry keeps native fallback");
+    NSString *key=@"alaa_tt_remote_test_only";
+    [D() setBool:NO forKey:key];Check(![RC67Value(key,@"glass_enabled") boolValue],@"67 release local false preserved");
+    [D() setBool:YES forKey:key];Check([RC67Value(key,@"glass_enabled") boolValue],@"67 release local true preserved");
+    [D() removeObjectForKey:key];[D() removeObjectForKey:RC67Cache];RC67Values=nil;
+    NSLog(@"PASS 67 production local-only startup and poisoned cache");
+}
+#endif

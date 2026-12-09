@@ -1,4 +1,8 @@
-// Declarative appearance only. No identifiers, executable content, or telemetry.
+// Remote configuration is disabled in release builds after a launch regression.
+// Keep local appearance features; never touch cached remote data from native hooks.
+#ifndef RC67_REMOTE_ENABLED
+#define RC67_REMOTE_ENABLED 0
+#endif
 static void TTGRefreshAll(void);
 static void JKStyleApplyAll(void);
 static NSDictionary *RC67Values;
@@ -35,20 +39,33 @@ static NSDictionary *RC67Validate(id obj) {
     return [obj copy];
 }
 static NSDictionary *RC67Read(void) {
+#if !RC67_REMOTE_ENABLED
+    return @{};
+#else
     if(!RC67Values)RC67Values=RC67Validate([D() objectForKey:RC67Cache])?:@{};
     return RC67Values;
+#endif
 }
 // Persistent values are explicit local choices, never register remote defaults
 // into the user's preference keys. Existing choices survive the upgrade.
 static id RC67Local(NSString *key) {
-    return [D() persistentDomainForName:NSBundle.mainBundle.bundleIdentifier][key];
+#if RC67_REMOTE_ENABLED
+    NSString *bundle=NSBundle.mainBundle.bundleIdentifier;
+    return bundle.length?[D() persistentDomainForName:bundle][key]:[D() objectForKey:key];
+#else
+    return [D() objectForKey:key];
+#endif
 }
 static id RC67Value(NSString *local,NSString *remote) {
     return RC67Local(local)?:RC67Read()[remote];
 }
 static BOOL RC67HookAllowed(NSString *key) {
+#if !RC67_REMOTE_ENABLED
+    return YES;
+#else
     NSDictionary *kills=RC67Read()[@"kill_switches"];
     return ![kills[@"all"] boolValue]&&![kills[key] boolValue];
+#endif
 }
 static CGFloat RC67Number(NSString *key,CGFloat fallback) {
     id n=RC67Read()[key];return n?[n doubleValue]:fallback;
@@ -87,7 +104,7 @@ static void RC67Material(UIVisualEffectView *glass) {
     [session finishTasksAndInvalidate];self.session=nil;
 }
 @end
-#ifndef RC67_TEST
+#if RC67_REMOTE_ENABLED && !defined(RC67_TEST)
 __attribute__((constructor)) static void RC67Start(void) {
     @autoreleasepool {
         // No synchronous networking, waits, or UIKit work on the loader thread.

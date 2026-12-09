@@ -12,6 +12,9 @@ static NSString *kPrefEnabled=@"enabled",*kPrefFloating=@"floating",*kPrefUnder=
 static NSInteger kGlassTag=777,kSelTag=778;
 static NSUserDefaults *D(void){return NSUserDefaults.standardUserDefaults;}
 #define RC67_TEST 1
+#ifndef RC67_REMOTE_ENABLED
+#define RC67_REMOTE_ENABLED 1
+#endif
 #include "../RemoteConfig67.inc"
 static BOOL PB(NSString *key,BOOL fallback){id v=[D() objectForKey:key];return v?[v boolValue]:fallback;}
 #define TTGEnabled() PB(kPrefEnabled,YES)

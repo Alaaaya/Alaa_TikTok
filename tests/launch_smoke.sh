@@ -1,0 +1,40 @@
+#!/bin/bash
+set -euo pipefail
+SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+ARCH=$(uname -m)
+APP=/tmp/AlaaLaunchSmoke.app
+mkdir -p "$APP" /tmp/alaa-launch-objects settings-shots
+perl theos/bin/logos.pl -c generator=internal Tweak.x > /tmp/alaa-launch-objects/Tweak.m
+CFLAGS=(-isysroot "$SDK" -target "$ARCH-apple-ios15.0-simulator" -DHAVE_WZAES -DHAVE_PKCRYPT -DHAVE_ARC4RANDOM_BUF -DHAVE_ICONV -DHAVE_INTTYPES_H -DHAVE_STDINT_H -DHAVE_ZLIB -DZLIB_COMPAT -I. -Ivendor/ZipArchive/minizip)
+for src in vendor/ZipArchive/minizip/*.c vendor/ZipArchive/minizip/compat/*.c; do
+ clang "${CFLAGS[@]}" -c "$src" -o "/tmp/alaa-launch-objects/$(basename "$src").o"
+done
+clang "${CFLAGS[@]}" -fobjc-arc -Wno-unguarded-availability-new -Wno-deprecated-declarations -dynamiclib /tmp/alaa-launch-objects/Tweak.m /tmp/alaa-launch-objects/*.o -lz -liconv -framework Foundation -framework UIKit -framework QuartzCore -framework AVFoundation -framework MetalKit -framework Photos -framework PhotosUI -framework UniformTypeIdentifiers -framework ImageIO -framework CoreMedia -framework CoreVideo -framework Security -o "$APP/LaunchTweak.dylib"
+clang "${CFLAGS[@]}" -fobjc-arc -Wno-deprecated-declarations tests/LaunchSmoke.m -framework Foundation -framework UIKit -framework QuartzCore -o "$APP/AlaaLaunchSmoke"
+cat > "$APP/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>test.alaa.launch</string>
+<key>CFBundleExecutable</key><string>AlaaLaunchSmoke</string>
+<key>CFBundleName</key><string>AlaaLaunchSmoke</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSRequiresIPhoneOS</key><true/>
+<key>UIDeviceFamily</key><array><integer>1</integer></array>
+<key>UILaunchScreen</key><dict/>
+</dict></plist>
+PLIST
+codesign --force --sign - "$APP/LaunchTweak.dylib"
+codesign --force --sign - "$APP"
+UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
+xcrun simctl boot "$UDID" || true
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" "$APP"
+python3 - "$UDID" <<'PY'
+import subprocess,sys
+r=subprocess.run(['xcrun','simctl','launch','--console',sys.argv[1],'test.alaa.launch'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=90)
+print(r.stdout)
+open('settings-shots/production-launch.txt','w').write(r.stdout)
+assert r.returncode==0,r.returncode
+assert 'PASS production dylib dlopen, native hooks, startup and repeated UIKit lifecycle' in r.stdout
+PY

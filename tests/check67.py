@@ -19,3 +19,9 @@ for line in t.splitlines():
         new=False
 assert checked==76,checked
 print('PASS all 76 native hook methods have per-class/master original-call safety bypass')
+
+assert "#define RC67_REMOTE_ENABLED 0" in s
+assert "#if RC67_REMOTE_ENABLED && !defined(RC67_TEST)" in s
+assert '#if !RC67_REMOTE_ENABLED\n    return YES;' in s
+assert '#if !RC67_REMOTE_ENABLED\n    return @{};' in s
+print('PASS release has no remote startup, cache reads or hook preference dependency')

@@ -1,5 +1,11 @@
 #!/bin/bash
 set -euo pipefail
+LOCAL_FLAGS=""
+if [ "${1:-}" = '--local-only' ]; then
+  LOCAL_FLAGS="-DRC67_REMOTE_ENABLED=0"
+  shift
+  set -- --glass-only "$@"
+fi
 python3 tests/settings_preview.py
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 ARCH=$(uname -m)
@@ -11,7 +17,7 @@ for src in vendor/ZipArchive/minizip/*.c vendor/ZipArchive/minizip/compat/*.c; d
   clang -isysroot "$SDK" -target "$ARCH-apple-ios15.0-simulator" -DHAVE_WZAES -DHAVE_PKCRYPT -DHAVE_ARC4RANDOM_BUF -DHAVE_ICONV -DHAVE_INTTYPES_H -DHAVE_STDINT_H -DHAVE_ZLIB -DZLIB_COMPAT -Ivendor/ZipArchive/minizip -c "$src" -o "/tmp/joker-minizip/$(basename "$src").o"
 done
 python3 tests/pack_fixtures.py "$APP"
-clang -fobjc-arc -Wno-deprecated-declarations -Wno-incompatible-pointer-types -isysroot "$SDK" -target "$ARCH-apple-ios15.0-simulator"  tests/SettingsPreview.m /tmp/joker-minizip/*.o -lz -liconv -framework AVFoundation -framework CoreMedia -framework Security -framework UIKit -framework Foundation -framework Photos -framework PhotosUI  -framework UniformTypeIdentifiers -framework CoreGraphics -framework QuartzCore -framework ImageIO -o "$APP/JokerPreview"
+clang $LOCAL_FLAGS -fobjc-arc -Wno-deprecated-declarations -Wno-incompatible-pointer-types -isysroot "$SDK" -target "$ARCH-apple-ios15.0-simulator"  tests/SettingsPreview.m /tmp/joker-minizip/*.o -lz -liconv -framework AVFoundation -framework CoreMedia -framework Security -framework UIKit -framework Foundation -framework Photos -framework PhotosUI  -framework UniformTypeIdentifiers -framework CoreGraphics -framework QuartzCore -framework ImageIO -o "$APP/JokerPreview"
 cat > "$APP/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
