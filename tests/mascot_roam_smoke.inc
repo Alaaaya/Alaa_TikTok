@@ -1,4 +1,5 @@
 {
+    [self.window layoutIfNeeded];[vc.view layoutIfNeeded];
     TTJokerPet *roamer=[TTJokerPet new];
     [D() setBool:YES forKey:@"tt.pet.enabled"];
     [roamer attach:vc];[roamer.link setPaused:YES];
@@ -16,7 +17,10 @@
     }
     [self.window bringSubviewToFront:roamer.sprite];
     NSArray *frames=[buttons valueForKey:@"frame"];
-    [roamer scanSurfaces];Check(roamer.weakSurfaces.count==5,@"68 all five native action roles discovered");
+    [roamer scanSurfaces];
+    NSLog(@"68 discovery count=%lu host=%@ hostWindow=%@ feed=%@ visible=%d top=%g floor=%g",(unsigned long)roamer.weakSurfaces.count,roamer.host,roamer.host.window,roamer.feedRoot,[roamer playAreaVisible],[roamer topY],[roamer floorY]);
+    for(UIButton *button in buttons)NSLog(@"68 role=%@ rect=%@ accepted=%d",button.accessibilityIdentifier,NSStringFromCGRect([button convertRect:button.bounds toView:self.window]),[roamer surfaceRect:button result:NULL]);
+    Check(roamer.weakSurfaces.count==5,@"68 all five native action roles discovered");
     Check(!roamer.sprite.userInteractionEnabled && ![roamer.sprite pointInside:CGPointMake(22,22) withEvent:nil],@"68 mascot decoration always passes touches through");
     // Even when drawn directly over an icon, hit testing belongs to the real button.
     for(UIButton *button in buttons){
