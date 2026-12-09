@@ -3,7 +3,7 @@
 - (BOOL)playAreaVisible {
     // host is the UIWindow itself; UIWindow.window is nil on UIKit.
     if(!self.host || self.host.hidden || self.host.alpha<.01)return NO;
-    if(!self.feedRoot)return YES;
+    if(!self.feedRoot)return NO;
     if(self.feedRoot.window!=self.host)return NO;
     for(UIView *p=self.feedRoot;p;p=p.superview)if(p.hidden || p.alpha<.01)return NO;
     CGRect r=[self.feedRoot convertRect:self.feedRoot.bounds toView:self.host];

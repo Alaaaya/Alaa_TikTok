@@ -21,8 +21,11 @@
     vc.view.hidden=YES;
     Check(![roamer playAreaVisible],@"68 hidden feed pauses play area");
     vc.view.hidden=NO;
-    UIView *attachedFeed=roamer.feedRoot;roamer.feedRoot=[UIView new];
+    UIView *attachedFeed=roamer.feedRoot;
+    UIView *detachedFeed=[UIView new];roamer.feedRoot=detachedFeed;
     Check(![roamer playAreaVisible],@"68 detached feed never activates play area");
+    roamer.feedRoot=nil;
+    Check(![roamer playAreaVisible],@"68 released feed never activates play area");
     roamer.feedRoot=attachedFeed;
     [roamer scanSurfaces];
     NSLog(@"68 discovery count=%lu host=%@ hostWindow=%@ feed=%@ visible=%d top=%g floor=%g",(unsigned long)roamer.weakSurfaces.count,roamer.host,roamer.host.window,roamer.feedRoot,[roamer playAreaVisible],[roamer topY],[roamer floorY]);
