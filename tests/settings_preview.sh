@@ -35,8 +35,8 @@ EOF
 UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
 python3 tests/bounded_simctl.py 90 boot "$UDID" || true
 python3 tests/bounded_simctl.py 480 bootstatus "$UDID" -b
-python3 tests/bounded_simctl.py 30 spawn "$UDID" defaults write NSGlobalDomain AppleLanguages -array ar
-python3 tests/bounded_simctl.py 30 spawn "$UDID" defaults write NSGlobalDomain AppleLocale ar_SA
+python3 tests/bounded_simctl.py 120 spawn "$UDID" defaults write NSGlobalDomain AppleLanguages -array ar
+python3 tests/bounded_simctl.py 120 spawn "$UDID" defaults write NSGlobalDomain AppleLocale ar_SA
 python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"
 # Actual simulator compositor recording, not a claimed device FPS benchmark.
 xcrun simctl io "$UDID" recordVideo --codec=h264 /tmp/joker62-fixture.mp4 >/tmp/joker62-video.log 2>&1 &
