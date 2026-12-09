@@ -97,7 +97,14 @@
     Check([[buttons valueForKey:@"frame"] isEqual:frames],@"68 all native action frames unchanged");
     NSUInteger finalGestures=0;for(UIButton *button in buttons)finalGestures+=button.gestureRecognizers.count;
     Check(finalGestures==originalGestures,@"68 no gestures added to native controls");
-    [roamer refresh];[roamer pause];CGFloat before=roamer.time;
+    [roamer refresh];
+    // Simulator launch may still be inactive, so refresh can correctly leave link nil.
+    // Supply an unscheduled link to exercise pause independently of launch activation.
+    if(!roamer.link)roamer.link=[CADisplayLink displayLinkWithTarget:roamer selector:@selector(step:)];
+    roamer.link.paused=NO;
+    CGFloat before=roamer.time;CGFloat scanBefore=roamer.nextScan;CGPoint centerBefore=roamer.sprite.center;
+    [roamer pause];[roamer step:roamer.link];
+    Check(roamer.nextScan==scanBefore&&CGPointEqualToPoint(roamer.sprite.center,centerBefore),@"68 paused display callback cannot scan or move");
     Check(roamer.link.paused&&roamer.sprite.hidden&&roamer.time==before,@"68 background pause stops motion and discovery");
     [roamer.link invalidate];[roamer.sprite removeFromSuperview];
     NSLog(@"PASS 68 roaming all five actions, live geometry, RTL, touch passthrough, recycling, clipping, bar return and paused animation");
