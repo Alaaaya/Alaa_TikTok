@@ -1,4 +1,14 @@
 {
+    for(NSValue *size in @[[NSValue valueWithCGSize:CGSizeMake(393,852)],[NSValue valueWithCGSize:CGSizeMake(430,932)],[NSValue valueWithCGSize:CGSizeMake(402,874)],[NSValue valueWithCGSize:CGSizeMake(440,956)]]){
+        CGSize screen=size.CGSizeValue;CGRect island=TTIslandRect(screen,screen,UIEdgeInsetsMake(59,0,34,0));
+        Check(!CGRectIsEmpty(island)&&fabs(CGRectGetMidX(island)-screen.width/2)<.1&&CGRectGetMaxY(island)<59,@"69 supported Island centered below screen top");
+        Check(CGRectIsEmpty(TTIslandRect(CGSizeMake(screen.height,screen.width),CGSizeMake(screen.height,screen.width),UIEdgeInsetsMake(0,59,21,59))),@"69 rotation conservatively skips top-center Island");
+    }
+    for(NSValue *size in @[[NSValue valueWithCGSize:CGSizeMake(390,844)],[NSValue valueWithCGSize:CGSizeMake(428,926)],[NSValue valueWithCGSize:CGSizeMake(375,812)],[NSValue valueWithCGSize:CGSizeMake(768,1024)]]){
+        Check(CGRectIsEmpty(TTIslandRect(size.CGSizeValue,size.CGSizeValue,UIEdgeInsetsMake(47,0,34,0))),@"69 ordinary notch and tablet never treated as Island");
+    }
+    Check(CGRectIsEmpty(TTIslandRect(CGSizeMake(393,852),CGSizeMake(393,852),UIEdgeInsetsMake(47,0,34,0))),@"69 screen dimensions alone cannot enable Island");
+    Check(CGRectIsEmpty(TTIslandRect(CGSizeMake(393,852),CGSizeMake(350,700),UIEdgeInsetsMake(59,0,34,0))),@"69 nonfullscreen host cannot enable Island");
     [self.window layoutIfNeeded];[vc.view layoutIfNeeded];
     TTJokerPet *roamer=[TTJokerPet new];
     [D() setBool:YES forKey:@"tt.pet.enabled"];
@@ -51,12 +61,20 @@
     [roamer scanSurfaces];Check(roamer.weakSurfaces.count==5,@"68 same actions discovered on RTL physical left");
     [roamer advance:.033];r=[buttons.lastObject convertRect:buttons.lastObject.bounds toView:self.window];
     Check(fabs(roamer.sprite.center.x-CGRectGetMidX(r))<.1,@"68 RTL follows physical converted native position");
-    NSMutableSet *visited=[NSMutableSet new];BOOL returned=NO;
+    NSMutableSet *visited=[NSMutableSet new];BOOL returned=NO,islandVisited=NO;
     for(int i=0;i<650;i++){
-        if(roamer.roamPerched){[visited addObject:roamer.roamTarget.accessibilityIdentifier];roamer.roamWait=0;}
+        if(roamer.roamPerched){
+            if(roamer.roamIsland){
+                islandVisited=YES;CGRect island=[roamer islandRect];
+                Check(fabs(roamer.sprite.center.x-CGRectGetMidX(island))<.1 && fabs(roamer.sprite.center.y-CGRectGetMaxY(island)-roamer.sprite.bounds.size.height/2)<.1,@"69 mascot hangs beneath Island without covering pill");
+                Check([roamer.behavior isEqual:@"dangle"] && !roamer.sprite.userInteractionEnabled,@"69 Island hanging remains passive");
+            }else [visited addObject:roamer.roamTarget.accessibilityIdentifier];
+            roamer.roamWait=0;
+        }
         [roamer advance:.033];
         if(!roamer.roamPerched&&!roamer.roamHopping&&roamer.nextRoam>roamer.time){returned=YES;break;}
     }
+    Check(islandVisited==!CGRectIsEmpty([roamer islandRect]),@"69 Island visit only on supported geometry");
     Check(visited.count==5 && returned,@"68 hops between all five real buttons then returns to tab-bar floor");
     Check(fabs(roamer.sprite.center.y-[roamer floorY])<.1,@"68 return lands at exact current tab-bar support");
     [roamer hopToSurface:buttons[2]];

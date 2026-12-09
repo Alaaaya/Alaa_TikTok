@@ -1,4 +1,16 @@
 #include "MascotPacks.inc"
+// Conservative screen geometry only. Unknown devices and notches are skipped.
+static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
+    if(screen.width>=screen.height || fabs(window.width-screen.width)>1 || fabs(window.height-screen.height)>1 || safe.top<59 || safe.top>65)return CGRectZero;
+    BOOL supported=NO;
+    const CGSize sizes[]={{393,852},{430,932},{402,874},{440,956}};
+    for(NSUInteger i=0;i<sizeof(sizes)/sizeof(sizes[0]);i++)
+        if(fabs(screen.width-sizes[i].width)<1 && fabs(screen.height-sizes[i].height)<1)supported=YES;
+    if(!supported)return CGRectZero;
+    // Standard compact pill. Never draw over it or install a hit-test surface.
+    CGFloat h=37, bottom=safe.top-11;
+    return CGRectMake((window.width-126)/2,bottom-h,126,h);
+}
 // Original Joker mascot. No Shijima implementation, artwork or runtime dependency.
 @interface TTJokerPetView : UIImageView
 @property(nonatomic,strong) UIImageView *art;
@@ -26,7 +38,7 @@
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,weak) UITabBar *bar;
 @property(nonatomic,weak) UIView *feedRoot,*roamTarget;
-@property(nonatomic) BOOL roamHopping,roamPerched,roamReturning;
+@property(nonatomic) BOOL roamHopping,roamPerched,roamReturning,roamIsland;
 @property(nonatomic) CGPoint roamStart;
 @property(nonatomic) CGRect roamLastRect;
 @property(nonatomic) CGFloat roamAge,roamDuration,roamWait,nextRoam;
@@ -59,6 +71,8 @@
 - (NSArray<UIView *> *)roamSurfaces;
 - (void)hopToSurface:(UIView *)target;
 - (BOOL)advanceRoaming:(CGFloat)dt;
+- (CGRect)islandRect;
+- (void)hopToIsland;
 - (BOOL)playAreaVisible;
 
 - (void)updateSprite:(NSString *)state;
@@ -160,7 +174,7 @@
     if([action isEqual:@"jump"])self.velocity=CGPointMake(self.direction*95,-520);
 }
 - (void)dropToFloor {
-    self.roamHopping=NO;self.roamPerched=NO;self.roamTarget=nil;self.nextRoam=self.time+4;
+    self.roamHopping=NO;self.roamPerched=NO;self.roamIsland=NO;self.roamTarget=nil;self.nextRoam=self.time+4;
     self.attachedRect=CGRectZero;self.attachmentAge=0;self.returningToFloor=YES;
     self.edgeCooldown=2;
     CGPoint p=self.sprite.center;CGFloat half=self.sprite.bounds.size.width/2;

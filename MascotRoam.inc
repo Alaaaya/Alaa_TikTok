@@ -70,7 +70,17 @@
     }];
     return views;
 }
+- (CGRect)islandRect {
+    UIWindow *window=(UIWindow *)self.host;
+    if(![window isKindOfClass:UIWindow.class] || ![self playAreaVisible])return CGRectZero;
+    return TTIslandRect(window.screen.bounds.size,window.bounds.size,window.safeAreaInsets);
+}
+- (void)hopToIsland {
+    if(CGRectIsEmpty([self islandRect])){[self hopToSurface:nil];return;}
+    [self hopToSurface:nil];self.roamIsland=YES;self.roamReturning=NO;self.roamDuration=1.05;
+}
 - (void)hopToSurface:(UIView *)target {
+    self.roamIsland=NO;
     self.roamStart=self.sprite.center;self.roamTarget=target;self.roamReturning=target==nil;
     self.roamHopping=YES;self.roamPerched=NO;self.roamAge=0;
     self.roamDuration=.8;self.returningToFloor=NO;
@@ -81,8 +91,11 @@
 - (BOOL)advanceRoaming:(CGFloat)dt {
     if(!self.roamHopping && !self.roamPerched)return NO;
     CGRect r=CGRectZero;
-    if(!self.roamTarget && !self.roamReturning){[self dropToFloor];return NO;}
-    if(self.roamTarget){
+    if(!self.roamTarget && !self.roamReturning && !self.roamIsland){[self dropToFloor];return NO;}
+    if(self.roamIsland){
+        r=[self islandRect];
+        if(CGRectIsEmpty(r)){[self dropToFloor];return NO;}
+    }else if(self.roamTarget){
         if(![self surfaceRect:self.roamTarget result:&r] ||
            (!CGRectIsEmpty(self.roamLastRect) && hypot(CGRectGetMidX(r)-CGRectGetMidX(self.roamLastRect),CGRectGetMidY(r)-CGRectGetMidY(self.roamLastRect))>100)){
             [self dropToFloor];return NO;
@@ -91,21 +104,22 @@
     }else if(self.roamPerched){[self dropToFloor];return NO;}
     CGFloat half=self.sprite.bounds.size.height/2;
     CGPoint destination=self.roamTarget?CGPointMake(CGRectGetMidX(r),CGRectGetMinY(r)-half):CGPointMake(self.host.bounds.size.width*.6,[self floorY]);
+    if(self.roamIsland)destination=CGPointMake(CGRectGetMidX(r),CGRectGetMaxY(r)+half);
     destination.x=MAX(half,MIN(self.host.bounds.size.width-half,destination.x));
     if(self.roamHopping){
         self.roamAge+=dt;CGFloat t=MIN(1,self.roamAge/self.roamDuration);
         CGFloat ease=t*t*(3-2*t);
         CGPoint p=CGPointMake(self.roamStart.x+(destination.x-self.roamStart.x)*ease,
             self.roamStart.y+(destination.y-self.roamStart.y)*ease-sin(t*M_PI)*55);
-        p.y=MAX([self topY],MIN([self floorY],p.y));
+        p.y=MAX(self.roamIsland?CGRectGetMaxY(r)+half:[self topY],MIN([self floorY],p.y));
         self.direction=destination.x>=self.roamStart.x?1:-1;
         self.sprite.center=p;[self updateSprite:@"jump"];
         if(t>=1){
             self.roamHopping=NO;
-            if(self.roamTarget){
+            if(self.roamTarget || self.roamIsland){
                 self.roamPerched=YES;self.roamVisits++;self.roamWait=1.4+[self random:80]/100.;
                 NSArray *poses=@[@"sit",@"lookup",@"spin",@"dangle"];
-                [self begin:poses[(self.roamVisits-1)%poses.count] duration:self.roamWait];
+                [self begin:self.roamIsland?@"dangle":poses[(self.roamVisits-1)%poses.count] duration:self.roamWait];
             }else{
                 self.nextRoam=self.time+5;[self begin:@"stand" duration:1];
             }
@@ -117,6 +131,7 @@
     self.sprite.center=destination;[self updateSprite:self.behavior];
     self.roamWait-=dt;
     if(self.roamWait<=0){
+        if(self.roamIsland){[self hopToSurface:nil];return YES;}
         NSArray *targets=[self roamSurfaces];UIView *next=nil;
         if(self.roamVisits<5){
             for(UIView *candidate in targets){
@@ -124,7 +139,8 @@
                 if(CGRectGetMinY(candidateRect)<CGRectGetMinY(r)-8){next=candidate;break;}
             }
         }
-        [self hopToSurface:next];
+        if(!next && !CGRectIsEmpty([self islandRect]))[self hopToIsland];
+        else [self hopToSurface:next];
     }
     return YES;
 }
