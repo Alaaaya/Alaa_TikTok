@@ -29,7 +29,15 @@ codesign --force --sign - "$APP"
 UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
 python3 tests/bounded_simctl.py 90 boot "$UDID" || true
 python3 tests/bounded_simctl.py 480 bootstatus "$UDID" -b
-python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"
+# CoreSimulator can report boot completion before installd becomes responsive.
+# Recover infrastructure once, before the test executable has ever launched.
+if ! python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"; then
+  echo "Simulator install failed before launch; restarting the same simulator once"
+  python3 tests/bounded_simctl.py 60 shutdown "$UDID" || true
+  python3 tests/bounded_simctl.py 90 boot "$UDID"
+  python3 tests/bounded_simctl.py 480 bootstatus "$UDID" -b
+  python3 tests/bounded_simctl.py 180 install "$UDID" "$APP"
+fi
 python3 - "$UDID" <<'PY'
 import subprocess,sys
 r=subprocess.run(['xcrun','simctl','launch','--console',sys.argv[1],'test.alaa.launch'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=90)
