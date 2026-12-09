@@ -27,9 +27,9 @@ PLIST
 codesign --force --sign - "$APP/LaunchTweak.dylib"
 codesign --force --sign - "$APP"
 UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
-xcrun simctl boot "$UDID" || true
-xcrun simctl bootstatus "$UDID" -b
-xcrun simctl install "$UDID" "$APP"
+python3 tests/bounded_simctl.py 90 boot "$UDID" || true
+python3 tests/bounded_simctl.py 180 bootstatus "$UDID" -b
+python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"
 python3 - "$UDID" <<'PY'
 import subprocess,sys
 r=subprocess.run(['xcrun','simctl','launch','--console',sys.argv[1],'test.alaa.launch'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=90)

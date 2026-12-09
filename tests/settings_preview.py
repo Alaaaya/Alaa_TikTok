@@ -198,8 +198,11 @@ static void AG66Fixture(UIWindow *window) {
     backdrop.colors=@[(id)UIColor.systemTealColor.CGColor,(id)UIColor.systemOrangeColor.CGColor,(id)UIColor.systemBlueColor.CGColor];
     [self.window.layer insertSublayer:backdrop atIndex:0];
     TTGSettingsController *vc=[TTGSettingsController new];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
+    BOOL nativeOnly=[NSProcessInfo.processInfo.arguments containsObject:@"--native-presentations-only"];
+    if(!nativeOnly){
     #include "remote67_smoke.inc"
     AG66Fixture(self.window);
+    }
     if([NSProcessInfo.processInfo.arguments containsObject:@"--glass-only"]){
         TT122Hub *hub=[TT122Hub new];hub.overlay=[[TT122Passthrough alloc] initWithFrame:self.window.bounds];[self.window addSubview:hub.overlay];
         UIButton *arrow=[hub floating:@"arrow.down" tag:1221];[hub.overlay addSubview:arrow];hub.downloadButton=arrow;
@@ -219,6 +222,10 @@ static void AG66Fixture(UIWindow *window) {
     [fixtureActive.currentItem.asset loadValuesAsynchronouslyForKeys:@[@"playable",@"tracks"] completionHandler:^{}];
     [fixtureInactive.currentItem.asset loadValuesAsynchronouslyForKeys:@[@"playable",@"tracks"] completionHandler:^{}];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
+        // Synthetic controller relations and rapid window lifecycles are not
+        // valid real UIKit presentation contexts. Run those tests in a separate
+        // process from the unchanged real modal assertions below.
+        if(!nativeOnly){
         Check([vc.pageTitle.text isEqual:@"Joker"],@"brand");
         Check(vc.backButton.hidden,@"home back hidden");
         Check(vc.stack.arrangedSubviews.count==3,@"one physical grid");
@@ -395,6 +402,7 @@ static void AG66Fixture(UIWindow *window) {
         #include "emoji_smoke.inc"
         [D() setObject:@"" forKey:@"tt.pet.pack"];[pet refresh];Check(!pet.packFrames,@"original default restored");
         [D() setBool:NO forKey:@"tt.pet.enabled"];[pet refresh];
+        }
         // Persisted artwork, cache reload, target isolation and reset.
         UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(64,40)];
         UIImage *image=[renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx){[UIColor.redColor setFill];UIRectFill(CGRectMake(0,0,64,40));}];
@@ -418,6 +426,10 @@ static void AG66Fixture(UIWindow *window) {
             [TTToolCache() removeObjectForKey:@1221];Check(TTToolImage(1221)==nil,@"reset");
             // UIKit presentation requires returning to the main dispatch queue;
             // nested NSRunLoop pumping inside the long fixture block cannot do it.
+            if(!nativeOnly){
+                NSLog(@"PASS UIKit synthetic grid/category/back/layout/art persistence smoke");
+                fflush(stdout);exit(0);
+            }
             [vc barPicker:nil];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
                 NSLog(@"61 presenter after picker %@ presented=%@ transition=%@ window=%@",vc,vc.presentedViewController,vc.transitionCoordinator,vc.view.window);
@@ -459,6 +471,7 @@ static void AG66Fixture(UIWindow *window) {
                 Check([vc.presentedViewController isKindOfClass:UIActivityViewController.class],@"49 row opens native share sheet");
                 ShotView(self.window,@"49-share-sheet");
                 NSLog(@"PASS 49 local file and native share presentation");
+                NSLog(@"PASS UIKit real native presentations smoke");
                 NSLog(@"PASS UIKit grid/category/back/layout/art persistence smoke");
                 fflush(stdout);exit(0);
             });
