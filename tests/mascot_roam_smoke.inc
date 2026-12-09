@@ -80,6 +80,10 @@
     [roamer hopToSurface:buttons[2]];
     buttons[2].hidden=YES;[roamer advance:.033];
     Check(!roamer.roamHopping&&!roamer.roamPerched&&roamer.returningToFloor,@"68 hidden/recycled action cancels hop immediately");
+    Check([roamer.behavior isEqual:@"fall"],@"68 cancellation fall is not overwritten in the same frame");
+    [roamer advance:.033];
+    Check(!roamer.roamHopping&&!roamer.roamPerched&&fabs(roamer.sprite.center.y-[roamer floorY])<.1,@"68 cancelled floor hop settles on the following physics frame");
+    roamer.sprite.center=CGPointMake(100,[roamer floorY]-150);
     buttons[2].hidden=NO;[roamer hopToSurface:buttons[2]];
     column.hidden=YES;[roamer advance:.033];
     Check(roamer.returningToFloor,@"68 hidden ancestor invalidates its action surfaces");column.hidden=NO;

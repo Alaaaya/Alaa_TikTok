@@ -91,17 +91,19 @@
 - (BOOL)advanceRoaming:(CGFloat)dt {
     if(!self.roamHopping && !self.roamPerched)return NO;
     CGRect r=CGRectZero;
-    if(!self.roamTarget && !self.roamReturning && !self.roamIsland){[self dropToFloor];return NO;}
+    // Cancellation consumes this frame. Running floor physics immediately can
+    // overwrite the fall with a bounce before callers observe the cancelled hop.
+    if(!self.roamTarget && !self.roamReturning && !self.roamIsland){[self dropToFloor];return YES;}
     if(self.roamIsland){
         r=[self islandRect];
-        if(CGRectIsEmpty(r)){[self dropToFloor];return NO;}
+        if(CGRectIsEmpty(r)){[self dropToFloor];return YES;}
     }else if(self.roamTarget){
         if(![self surfaceRect:self.roamTarget result:&r] ||
            (!CGRectIsEmpty(self.roamLastRect) && hypot(CGRectGetMidX(r)-CGRectGetMidX(self.roamLastRect),CGRectGetMidY(r)-CGRectGetMidY(self.roamLastRect))>100)){
-            [self dropToFloor];return NO;
+            [self dropToFloor];return YES;
         }
         self.roamLastRect=r;
-    }else if(self.roamPerched){[self dropToFloor];return NO;}
+    }else if(self.roamPerched){[self dropToFloor];return YES;}
     CGFloat half=self.sprite.bounds.size.height/2;
     CGPoint destination=self.roamTarget?CGPointMake(CGRectGetMidX(r),CGRectGetMinY(r)-half):CGPointMake(self.host.bounds.size.width*.6,[self floorY]);
     if(self.roamIsland)destination=CGPointMake(CGRectGetMidX(r),CGRectGetMaxY(r)+half);
