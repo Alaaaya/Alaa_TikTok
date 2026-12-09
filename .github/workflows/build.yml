@@ -33,7 +33,13 @@ jobs:
           python3 tests/check66.py
           python3 tests/check67.py
       - name: Tools
-        run: brew install ldid make dpkg
+        run: |
+          # The runner image can link OpenSSL 1.1 into the OpenSSL 3 prefix.
+          # Unlink the obsolete formula before Homebrew upgrades build tools.
+          if brew list --versions openssl@1.1 >/dev/null 2>&1; then
+            brew unlink openssl@1.1
+          fi
+          brew install ldid make dpkg
       - name: Build
         env:
           THEOS: ${{ github.workspace }}/theos
