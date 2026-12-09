@@ -1250,7 +1250,13 @@ static void AG66Fixture(UIWindow *window) {
         NSURL *url=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"test-icon.png"]];
         [UIImagePNGRepresentation(image) writeToURL:url atomically:YES];
         [[TTToolPicker shared] importURL:url target:1221];
-        dispatch_async(dispatch_get_main_queue(), ^{
+        // Earlier fixtures create/destroy synthetic modal roots and popup
+        // windows during one long main-queue block. Let their deferred UIKit
+        // appearance transitions finish before testing real presentations.
+        [self.window makeKeyAndVisible];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(), ^{
+            Check(vc.view.window==self.window && self.window.isKeyWindow,@"61 picker presenter is attached to the active fixture window");
+            NSLog(@"61 presenter before picker %@ presented=%@ transition=%@ window=%@",vc,vc.presentedViewController,vc.transitionCoordinator,vc.view.window);
             Check(TTToolImage(1221)!=nil,@"imported image");
             [TTToolCache() removeObjectForKey:@1221];
             UIImage *saved=TTToolImage(1221);
@@ -1263,6 +1269,7 @@ static void AG66Fixture(UIWindow *window) {
             // nested NSRunLoop pumping inside the long fixture block cannot do it.
             [vc barPicker:nil];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
+                NSLog(@"61 presenter after picker %@ presented=%@ transition=%@ window=%@",vc,vc.presentedViewController,vc.transitionCoordinator,vc.view.window);
                 Check([vc.presentedViewController isKindOfClass:UIColorPickerViewController.class],@"61 public native color picker presented");
                 UIColorPickerViewController *picker=(id)vc.presentedViewController;
                 Check(!picker.supportsAlpha,@"61 custom bar color remains opaque/readable");
