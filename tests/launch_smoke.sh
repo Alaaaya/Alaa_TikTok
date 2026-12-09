@@ -9,8 +9,8 @@ CFLAGS=(-isysroot "$SDK" -target "$ARCH-apple-ios15.0-simulator" -DHAVE_WZAES -D
 for src in vendor/ZipArchive/minizip/*.c vendor/ZipArchive/minizip/compat/*.c; do
  clang "${CFLAGS[@]}" -c "$src" -o "/tmp/alaa-launch-objects/$(basename "$src").o"
 done
-clang "${CFLAGS[@]}" -fobjc-arc -Wno-unguarded-availability-new -Wno-deprecated-declarations -dynamiclib /tmp/alaa-launch-objects/Tweak.m /tmp/alaa-launch-objects/*.o -lz -liconv -framework Foundation -framework UIKit -framework QuartzCore -framework AVFoundation -framework MetalKit -framework Photos -framework PhotosUI -framework UniformTypeIdentifiers -framework ImageIO -framework CoreMedia -framework CoreVideo -framework Security -o "$APP/LaunchTweak.dylib"
-clang "${CFLAGS[@]}" -fobjc-arc -Wno-deprecated-declarations tests/LaunchSmoke.m -framework Foundation -framework UIKit -framework QuartzCore -o "$APP/AlaaLaunchSmoke"
+clang "${CFLAGS[@]}" -fobjc-arc -Wno-unguarded-availability-new -Wno-deprecated-declarations -dynamiclib /tmp/alaa-launch-objects/Tweak.m /tmp/alaa-launch-objects/*.o -lz -liconv -framework Foundation -framework CoreGraphics -framework UIKit -framework QuartzCore -framework AVFoundation -framework MetalKit -framework Photos -framework PhotosUI -framework UniformTypeIdentifiers -framework ImageIO -framework CoreMedia -framework CoreVideo -framework Security -o "$APP/LaunchTweak.dylib"
+clang "${CFLAGS[@]}" -fobjc-arc -Wno-deprecated-declarations tests/LaunchSmoke.m -framework Foundation -framework CoreGraphics -framework UIKit -framework QuartzCore -o "$APP/AlaaLaunchSmoke"
 cat > "$APP/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
