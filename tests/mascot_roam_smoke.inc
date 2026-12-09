@@ -17,6 +17,13 @@
     }
     [self.window bringSubviewToFront:roamer.sprite];
     NSArray *frames=[buttons valueForKey:@"frame"];
+    Check(roamer.host==self.window && [roamer playAreaVisible],@"68 attached visible window is a valid play area");
+    vc.view.hidden=YES;
+    Check(![roamer playAreaVisible],@"68 hidden feed pauses play area");
+    vc.view.hidden=NO;
+    UIView *attachedFeed=roamer.feedRoot;roamer.feedRoot=[UIView new];
+    Check(![roamer playAreaVisible],@"68 detached feed never activates play area");
+    roamer.feedRoot=attachedFeed;
     [roamer scanSurfaces];
     NSLog(@"68 discovery count=%lu host=%@ hostWindow=%@ feed=%@ visible=%d top=%g floor=%g",(unsigned long)roamer.weakSurfaces.count,roamer.host,roamer.host.window,roamer.feedRoot,[roamer playAreaVisible],[roamer topY],[roamer floorY]);
     for(UIButton *button in buttons)NSLog(@"68 role=%@ rect=%@ accepted=%d",button.accessibilityIdentifier,NSStringFromCGRect([button convertRect:button.bounds toView:self.window]),[roamer surfaceRect:button result:NULL]);

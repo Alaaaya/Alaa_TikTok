@@ -1,7 +1,8 @@
 // Reuses the pet's existing visible-only 30 Hz animation. Discovery is bounded
 // and infrequent; active hops only convert a handful of weak native view frames.
 - (BOOL)playAreaVisible {
-    if(!self.host || self.host.hidden || !self.host.window)return NO;
+    // host is the UIWindow itself; UIWindow.window is nil on UIKit.
+    if(!self.host || self.host.hidden || self.host.alpha<.01)return NO;
     if(!self.feedRoot)return YES;
     if(self.feedRoot.window!=self.host)return NO;
     for(UIView *p=self.feedRoot;p;p=p.superview)if(p.hidden || p.alpha<.01)return NO;
