@@ -355,8 +355,8 @@ static void AG66Fixture(UIWindow *window) {
         for(int i=0;i<180;i++){[pet advance:.033];if([pet.behavior isEqual:@"stand"])break;}
         Check(fabs(pet.sprite.center.y-[pet floorY])<.1,@"gravity floor clamp");
         Check(pet.sprite.center.x>=pet.sprite.bounds.size.width/2,@"edge clamp");
-        pet.covered=YES;[pet refresh];Check((!pet.link || pet.link.paused) && pet.sprite.hidden,@"pause when settings cover mascot");
-        pet.covered=NO;pet.uiHidden=YES;[pet refresh];Check(!pet.link || pet.link.paused,@"eye pauses display link");
+        pet.covered=YES;[pet refresh];Check(pet.sprite.hidden==(UIApplication.sharedApplication.applicationState!=UIApplicationStateActive),@"settings do not independently pause mascot");
+        pet.covered=NO;pet.uiHidden=YES;[pet refresh];Check(pet.sprite.hidden==(UIApplication.sharedApplication.applicationState!=UIApplicationStateActive),@"hidden chrome does not independently pause mascot");
         pet.uiHidden=NO;[D() setBool:NO forKey:@"tt.pet.enabled"];[pet refresh];Check((!pet.link || pet.link.paused) && pet.sprite.hidden,@"disabled pauses sprite");
         [D() setBool:YES forKey:@"tt.pet.enabled"];[D() setInteger:1 forKey:@"tt.pet.kind"];[D() setDouble:64 forKey:@"tt.pet.size"];[pet refresh];
         Check(pet.kind==1 && pet.sprite.bounds.size.width==64,@"character and size controls");

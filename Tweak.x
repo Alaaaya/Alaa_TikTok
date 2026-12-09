@@ -1287,6 +1287,9 @@ static void TT122Recover(void);
 %end
 
 #include "CustomTools.inc"
+static void TTJokerPetReact(NSString *event);
+static void TTJokerPetTouch(UIView *view);
+static char TTJokerTouchStart;
 #include "PhaseOne.inc"
 #include "InterfaceStyle.inc"
 // Missing runtime classes are safely ignored by the Logos internal generator.
@@ -1324,6 +1327,17 @@ static void TT122Recover(void);
     %orig;
     if(event.type!=UIEventTypeTouches)return;
     for(UITouch *touch in event.allTouches) {
+        if(PB(@"tt.pet.enabled",NO)){
+            if(touch.phase==UITouchPhaseBegan)
+                objc_setAssociatedObject(touch,&TTJokerTouchStart,[NSValue valueWithCGPoint:[touch locationInView:self]],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if(touch.phase==UITouchPhaseEnded){
+                NSValue *start=objc_getAssociatedObject(touch,&TTJokerTouchStart);
+                CGFloat travel=start?fabs([touch locationInView:self].y-start.CGPointValue.y):0;
+                if(travel>50)TTJokerPetReact(@"swipe");
+                else TTJokerPetTouch(touch.view);
+                objc_setAssociatedObject(touch,&TTJokerTouchStart,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }
         if(touch.phase!=UITouchPhaseBegan || !TT50CommentTarget(touch.view))continue;
         // Fallback for custom recognizers, with no cancellation/swallowing of native touches.
         __weak UITouch *weakTouch=touch;
@@ -1339,6 +1353,18 @@ static void TT122Recover(void);
 #include "StoryTools.inc"
 #include "ProfileTools.inc"
 #include "Mascot.inc"
+static void TTJokerPetReact(NSString *event) {[[TTJokerPet shared] react:event];}
+static void TTJokerPetTouch(UIView *view) {
+    if(!PB(@"tt.pet.enabled",NO))return;
+    NSUInteger depth=0;
+    for(UIView *p=view;p && depth++<8;p=p.superview){
+        NSString *label=[NSString stringWithFormat:@"%@ %@",p.accessibilityIdentifier ?: @"",p.accessibilityLabel ?: @""].lowercaseString;
+        if([label containsString:@"like"] || [label containsString:@"digg"] ||
+           [label containsString:@"gefällt"] || [label containsString:@"إعجاب"]){
+            TTJokerPetReact(@"like");break;
+        }
+    }
+}
 static void TTJokerPetSync(void) {[TTJokerPet shared].uiHidden=[TT122Hub shared].uiHidden;[[TTJokerPet shared] refresh];}
 #include "FeedTransitions65.inc"
 %hook AWENewFeedTableView
@@ -1366,7 +1392,7 @@ static void TT122Recover(void) {
 }
 
 %hook AWEFeedCellViewController
-- (void)viewWillAppear:(BOOL)animated { if(!RC67HookAllowed(@"AWEFeedCellViewController"))return %orig; %orig; dispatch_async(dispatch_get_main_queue(), ^{ [[TT122Hub shared] track:(id)self]; }); }
+- (void)viewWillAppear:(BOOL)animated { if(!RC67HookAllowed(@"AWEFeedCellViewController"))return %orig; %orig; dispatch_async(dispatch_get_main_queue(), ^{ TT122Track((id)self); }); }
 - (void)viewDidDisappear:(BOOL)animated { if(!RC67HookAllowed(@"AWEFeedCellViewController"))return %orig; %orig; [[TT122Hub shared] closeMenu];TT122Recover(); }
 %end
 %hook AWEFeedViewTemplateCell

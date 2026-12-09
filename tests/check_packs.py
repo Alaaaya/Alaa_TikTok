@@ -30,3 +30,21 @@ assert 'convertRect:view.bounds toView:self.host' in roam
 assert 'CGRectIntersection' in roam and 'p.clipsToBounds' in roam
 print('PASS 68 bounded weak native surfaces, RTL coordinate conversion, passive decoration and background pause')
 print('PASS bounded declarative XML and full native action vocabulary, weak cached surfaces')
+
+# Persistent window ownership must not regress to transient feed-root gating.
+visible=roam[roam.index('- (BOOL)playAreaVisible'):roam.index('- (BOOL)surfaceRect')]
+assert 'feedRoot' not in visible
+refresh=m[m.index('- (void)refresh {'):m.index('- (uint32_t)random:')]
+assert 'self.covered' not in refresh and 'self.uiHidden' not in refresh
+assert '[self ensureHost]' in refresh and 'link.paused || !PB' in refresh
+assert 'self.sprite.hidden ||' not in refresh
+for term in ['freeArea','wander','roamFree','roamPoint','self.freeVisits++%6']:
+ assert term in roam,term
+for term in ['brainNextMood','lastChoice','sleepy','playful','curious','energetic','self.brainDecisions++']:
+ assert term in m,term
+assert 'scheduledTimer' not in m+roam and 'dispatch_after' not in m+roam
+assert m.count('CADisplayLink displayLinkWithTarget:')==1
+native=Path('Tweak.x').read_text()
+assert 'touch.phase==UITouchPhaseEnded' in native and 'travel>50' in native
+assert 'TTJokerPetTouch(touch.view)' in native and 'depth++<8' in native
+print('PASS 70/71 persistent window host, bounded fullscreen brain, native events, no new timers or gestures')

@@ -38,7 +38,11 @@ static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,weak) UITabBar *bar;
 @property(nonatomic,weak) UIView *feedRoot,*roamTarget;
-@property(nonatomic) BOOL roamHopping,roamPerched,roamReturning,roamIsland;
+@property(nonatomic) BOOL roamHopping,roamPerched,roamReturning,roamIsland,roamFree;
+@property(nonatomic) CGPoint roamPoint;
+@property(nonatomic) CGFloat nextFree,brainNextMood,lastSwipe,lastLike;
+@property(nonatomic) NSUInteger freeVisits,brainDecisions;
+@property(nonatomic,copy) NSString *mood,*lastChoice;
 @property(nonatomic) CGPoint roamStart;
 @property(nonatomic) CGRect roamLastRect;
 @property(nonatomic) CGFloat roamAge,roamDuration,roamWait,nextRoam;
@@ -62,6 +66,10 @@ static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
 @property(nonatomic) CGRect attachedRect;
 @property(nonatomic,strong) NSHashTable<UIView *> *weakSurfaces;
 - (void)advance:(CGFloat)dt;
+- (void)ensureHost;
+- (void)react:(NSString *)event;
+- (void)wander;
+- (CGRect)freeArea;
 - (void)begin:(NSString *)action duration:(CGFloat)duration;
 - (void)scanSurfaces;
 - (void)dropToFloor;
@@ -84,7 +92,7 @@ static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
 + (instancetype)shared {static TTJokerPet *p;static dispatch_once_t once;dispatch_once(&once,^{p=[self new];});return p;}
 - (instancetype)init {
     if((self=[super init])) {
-        _direction=1;
+        _direction=1;_nextFree=12;_lastSwipe=-10;_lastLike=-10;
         _sprite=[[TTJokerPetView alloc] initWithFrame:CGRectMake(40,100,44,44)];
         _sprite.userInteractionEnabled=NO;_sprite.contentMode=UIViewContentModeScaleAspectFit;
         _sprite.accessibilityLabel=@"Joker mascot";_sprite.isAccessibilityElement=NO;
@@ -127,8 +135,13 @@ static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
     UIView *host=controller.view.window;
     CGRect feedRect=[controller.view convertRect:controller.view.bounds toView:host];
     if(CGRectGetHeight(CGRectIntersection(feedRect,host.bounds))<MIN(100,feedRect.size.height*.5))return;
-    if(self.host!=host){self.host=host;[host addSubview:self.sprite];self.sprite.center=CGPointMake(70,140);}
-    if(self.feedRoot!=controller.view){self.feedRoot=controller.view;self.nextScan=0;self.roamTarget=nil;self.roamHopping=NO;self.roamPerched=NO;}
+    BOOL changed=self.feedRoot && self.feedRoot!=controller.view;
+    if(self.host!=host){self.host=host;[host addSubview:self.sprite];}
+    if(self.feedRoot!=controller.view){
+        self.feedRoot=controller.view;self.nextScan=0;
+        if(self.roamHopping || self.roamPerched)[self dropToFloor];
+        if(changed)[self react:@"swipe"];
+    }
     // Known tab controller or ancestor only, no full-window search per animation frame.
     UITabBarController *tabs=controller.tabBarController;
     self.bar=tabs.tabBar;
@@ -140,8 +153,26 @@ static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
         CGRect r=[self.bar convertRect:self.bar.bounds toView:self.host];if(r.origin.y>80)floor=MIN(floor,r.origin.y);
     }return floor-self.sprite.bounds.size.height/2;
 }
+- (void)ensureHost {
+    // Constant-time common path. Enumerate windows only when a host is lost.
+    if(![self playAreaVisible]){
+        UIWindow *replacement=nil;
+        for(UIWindow *window in UIApplication.sharedApplication.windows)
+            if(!window.hidden && window.alpha>.01 && window.windowLevel==UIWindowLevelNormal &&
+               (!self.host || window.windowScene==((UIWindow *)self.host).windowScene)){
+                if(!replacement || window.isKeyWindow)replacement=window;
+            }
+        if(replacement && replacement!=self.host){
+            self.host=replacement;[replacement addSubview:self.sprite];self.nextScan=0;
+            [self dropToFloor];
+        }
+    }
+    if(self.host && self.sprite.superview!=self.host)[self.host addSubview:self.sprite];
+    if(self.host.subviews.lastObject!=self.sprite)[self.host bringSubviewToFront:self.sprite];
+}
 - (void)refresh {
-    BOOL show=[self playAreaVisible] && PB(@"tt.pet.enabled",NO) && self.host && !self.host.hidden && !self.covered && !self.uiHidden &&
+    [self ensureHost];
+    BOOL show=[self playAreaVisible] && PB(@"tt.pet.enabled",NO) &&
         UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
     self.sprite.hidden=!show;
     CGFloat size=MAX(28,MIN(76, [D() objectForKey:@"tt.pet.size"]?[D() doubleForKey:@"tt.pet.size"]:44));
@@ -151,15 +182,19 @@ static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
     NSString *pack=[D() stringForKey:@"tt.pet.pack"] ?: @"";
     if(![self.packID isEqualToString:pack]){self.packID=pack;self.packFrames=TTPackLoad(pack);self.packActions=TTPackActions(pack);}
     [self updateSprite:@"stand"];
-    if(show && !UIAccessibilityIsReduceMotionEnabled()){
+    if(show){
         if(!self.link){self.link=[CADisplayLink displayLinkWithTarget:self selector:@selector(step:)];self.link.preferredFramesPerSecond=30;[self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];}
         self.link.paused=NO;
     } else {self.link.paused=YES;self.last=0;}
-    if(show){[self.host bringSubviewToFront:self.sprite];CGPoint p=self.sprite.center;p.y=MIN(p.y,[self floorY]);self.sprite.center=p;}
+    if(show){[self.host bringSubviewToFront:self.sprite];CGPoint p=self.sprite.center;p.y=MAX([self topY],MIN(p.y,self.roamFree?CGRectGetMaxY([self freeArea]):[self floorY]));self.sprite.center=p;}
 }
 - (void)step:(CADisplayLink *)link {
-    if(![self playAreaVisible] || self.sprite.hidden || self.covered || self.uiHidden ||
+    if(link.paused || !PB(@"tt.pet.enabled",NO) ||
        UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){[self pause];return;}
+    [self ensureHost];
+    // Feed roots can disappear between videos. They never control visibility.
+    if(![self playAreaVisible])return;
+    self.sprite.hidden=NO;
     CGFloat dt=self.last?MIN(.04,MAX(0,link.timestamp-self.last)):0;self.last=link.timestamp;[self advance:dt];
 }
 - (uint32_t)random:(uint32_t)upper {
@@ -174,7 +209,7 @@ static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
     if([action isEqual:@"jump"])self.velocity=CGPointMake(self.direction*95,-520);
 }
 - (void)dropToFloor {
-    self.roamHopping=NO;self.roamPerched=NO;self.roamIsland=NO;self.roamTarget=nil;self.nextRoam=self.time+4;
+    self.roamHopping=NO;self.roamPerched=NO;self.roamIsland=NO;self.roamFree=NO;self.roamTarget=nil;self.nextRoam=self.time+4;
     self.attachedRect=CGRectZero;self.attachmentAge=0;self.returningToFloor=YES;
     self.edgeCooldown=2;
     CGPoint p=self.sprite.center;CGFloat half=self.sprite.bounds.size.width/2;
@@ -187,17 +222,49 @@ static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
 }
 - (CGFloat)topY {return self.host.safeAreaInsets.top+self.sprite.bounds.size.height/2;}
 #include "MascotRoam.inc"
+- (void)react:(NSString *)event {
+    if(!PB(@"tt.pet.enabled",NO))return;
+    if([event isEqual:@"swipe"]){
+        if(self.time-self.lastSwipe<.35)return;
+        self.lastSwipe=self.time;self.mood=@"curious";self.brainNextMood=self.time+5;
+        self.nextScan=0;[self dropToFloor];self.nextFree=self.time+.8;
+    }else if([event isEqual:@"like"]){
+        if(self.time-self.lastLike<.6)return;
+        self.lastLike=self.time;self.mood=@"playful";self.brainNextMood=self.time+7;
+        if(self.roamPerched){self.roamWait=1.1;[self begin:@"spin" duration:1.1];}
+        else if(!self.roamHopping && fabs(self.sprite.center.y-[self floorY])<2){
+            self.bounceBase=[self floorY];[self begin:@"bounce" duration:.24];
+        }
+    }
+}
 - (void)chooseFloor {
-    // Native context-aware weighted behaviours, based on Shimeji-ee's stand/sit 200,
-    // walk/run 100 and crawl 10 ratios, with mobile-friendly shorter durations.
-    NSArray *names=@[@"stand",@"walk",@"run",@"dash",@"sit",@"lookup",@"dangle",@"lie",@"crawl",@"jump",@"spin",@"sprawl",@"trip"];
-    NSArray<NSNumber *> *weights=@[@100,@200,@100,@35,@200,@60,@70,@55,@10,@60,@35,@30,@20];
-    NSUInteger total=0;for(NSNumber *n in weights)total+=n.unsignedIntegerValue;
+    if(!self.mood || self.time>=self.brainNextMood){
+        NSArray *moods=@[@"curious",@"playful",@"energetic",@"sleepy"];
+        self.mood=moods[[self random:4]];self.brainNextMood=self.time+9+[self random:1400]/100.;
+    }
+    NSArray *names=@[@"stand",@"walk",@"run",@"dash",@"sit",@"lookup",@"dangle",@"lie",@"crawl",@"jump",@"spin",@"sprawl",@"trip",@"bounce"];
+    // Mood changes weights, never removes a native action. Suppress immediate repeats.
+    NSArray *weights=[self.mood isEqual:@"sleepy"]?
+        @[@80,@45,@10,@5,@160,@50,@20,@220,@20,@10,@10,@70,@5,@10]:
+        [self.mood isEqual:@"energetic"]?
+        @[@25,@140,@180,@90,@25,@30,@25,@10,@10,@140,@70,@10,@20,@80]:
+        [self.mood isEqual:@"playful"]?
+        @[@35,@110,@80,@40,@50,@65,@50,@15,@25,@100,@150,@25,@50,@140]:
+        @[@65,@200,@70,@20,@100,@180,@60,@30,@30,@75,@45,@25,@15,@35];
+    NSUInteger total=0;
+    for(NSUInteger i=0;i<names.count;i++)if(![names[i] isEqual:self.lastChoice])total+=[weights[i] unsignedIntegerValue];
     NSUInteger pick=[self random:(uint32_t)total],index=0;
-    for(;index+1<weights.count;index++){if(pick<weights[index].unsignedIntegerValue)break;pick-=weights[index].unsignedIntegerValue;}
+    for(NSUInteger i=0;i<names.count;i++){
+        if([names[i] isEqual:self.lastChoice])continue;
+        NSUInteger weight=[weights[i] unsignedIntegerValue];
+        if(pick<weight){index=i;break;}pick-=weight;
+    }
     if([self random:4]==0)self.direction=-self.direction;
-    NSString *a=names[index];
-    [self begin:a duration:[a isEqual:@"trip"]?.65:1.2+[self random:340]/100.];
+    NSString *action=names[index];self.lastChoice=action;self.brainDecisions++;
+    CGFloat duration=[action isEqual:@"lie"]?4+[self random:280]/100.:
+        [action isEqual:@"trip"]?.65:[action isEqual:@"bounce"]?.24:.8+[self random:320]/100.;
+    if([action isEqual:@"bounce"])self.bounceBase=self.sprite.center.y;
+    [self begin:action duration:duration];
 }
 - (void)updateSprite:(NSString *)state {
     self.state=state;
@@ -232,6 +299,7 @@ static CGRect TTIslandRect(CGSize screen, CGSize window, UIEdgeInsets safe) {
     self.stateAge+=dt;self.edgeCooldown=MAX(0,self.edgeCooldown-dt);
     if(self.time>=self.nextScan)[self scanSurfaces];
     if(self.dragging){self.dragVelocity*=pow(.16,dt);self.swing+=(MAX(-.65,MIN(.65,-self.dragVelocity/1900))-self.swing)*MIN(1,dt*9);[self updateSprite:@"drag"];return;}
+    if(!self.roamHopping && !self.roamPerched && !self.returningToFloor && self.time>=self.nextFree)[self wander];
     if([self advanceRoaming:dt])return;
     BOOL attachedState=[@[@"climb",@"grab",@"wallsit",@"ceiling",@"hang"] containsObject:self.behavior];
     self.attachmentAge=attachedState?self.attachmentAge+dt:0;

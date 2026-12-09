@@ -1,4 +1,5 @@
 // Deterministic native engine, importer and rendering coverage.
+pet.nextFree=DBL_MAX;
 NSString *goku=TTPackImport([NSURL fileURLWithPath:[fixtures stringByAppendingPathComponent:@"Goku.zip"]],&packError);
 Check(goku && TTPackLoad(goku).count==46,@"real Goku pack imports");
 [D() setObject:goku forKey:@"tt.pet.pack"];[D() setBool:YES forKey:@"tt.pet.enabled"];[pet refresh];[pet.link setPaused:YES];
