@@ -1,0 +1,68 @@
+{
+    TTJokerPet *roamer=[TTJokerPet new];
+    [D() setBool:YES forKey:@"tt.pet.enabled"];
+    [roamer attach:vc];[roamer.link setPaused:YES];
+    UIView *column=[[UIView alloc] initWithFrame:CGRectMake(self.window.bounds.size.width-80,180,64,420)];
+    [self.window addSubview:column];
+    NSMutableArray<UIButton *> *buttons=[NSMutableArray new];
+    NSUInteger originalGestures=0;
+    NSArray *roles=@[@"avatar",@"like",@"comment",@"bookmark",@"share"];
+    for(NSUInteger i=0;i<roles.count;i++){
+        UIButton *button=[UIButton buttonWithType:UIButtonTypeCustom];
+        button.accessibilityIdentifier=roles[i];button.frame=CGRectMake(8,i*76,48,48);
+        [button setImage:[UIImage systemImageNamed:@"star.fill"] forState:UIControlStateNormal];
+        [column addSubview:button];[buttons addObject:button];
+        originalGestures+=button.gestureRecognizers.count;
+    }
+    [self.window bringSubviewToFront:roamer.sprite];
+    NSArray *frames=[buttons valueForKey:@"frame"];
+    [roamer scanSurfaces];Check(roamer.weakSurfaces.count==5,@"68 all five native action roles discovered");
+    Check(!roamer.sprite.userInteractionEnabled && ![roamer.sprite pointInside:CGPointMake(22,22) withEvent:nil],@"68 mascot decoration always passes touches through");
+    // Even when drawn directly over an icon, hit testing belongs to the real button.
+    for(UIButton *button in buttons){
+        CGPoint point=[button convertPoint:CGPointMake(24,24) toView:self.window];roamer.sprite.center=point;
+        UIView *hit=[self.window hitTest:point withEvent:nil];
+        Check(hit==button || [hit isDescendantOfView:button],@"68 avatar/like/comment/save/share native hit tests survive mascot overlap");
+    }
+    roamer.sprite.center=CGPointMake(100,[roamer floorY]);roamer.nextScan=roamer.time+100;
+    [roamer hopToSurface:buttons.lastObject];
+    for(int i=0;i<26;i++)[roamer advance:.033];
+    CGRect r=[buttons.lastObject convertRect:buttons.lastObject.bounds toView:self.window];
+    Check(roamer.roamPerched && fabs(roamer.sprite.center.y-(r.origin.y-roamer.sprite.bounds.size.height/2))<.1,@"68 hop lands feet exactly on real share geometry");
+    column.frame=CGRectOffset(column.frame,-9,-15);
+    [roamer advance:.033];r=[buttons.lastObject convertRect:buttons.lastObject.bounds toView:self.window];
+    Check(fabs(roamer.sprite.center.x-CGRectGetMidX(r))<.1&&fabs(roamer.sprite.center.y-(r.origin.y-roamer.sprite.bounds.size.height/2))<.1,@"68 perch tracks native scroll/layout movement");
+    column.semanticContentAttribute=UISemanticContentAttributeForceRightToLeft;
+    column.frame=CGRectMake(12,180,64,420);roamer.roamLastRect=CGRectZero;
+    [roamer scanSurfaces];Check(roamer.weakSurfaces.count==5,@"68 same actions discovered on RTL physical left");
+    [roamer advance:.033];r=[buttons.lastObject convertRect:buttons.lastObject.bounds toView:self.window];
+    Check(fabs(roamer.sprite.center.x-CGRectGetMidX(r))<.1,@"68 RTL follows physical converted native position");
+    NSMutableSet *visited=[NSMutableSet new];BOOL returned=NO;
+    for(int i=0;i<650;i++){
+        if(roamer.roamPerched){[visited addObject:roamer.roamTarget.accessibilityIdentifier];roamer.roamWait=0;}
+        [roamer advance:.033];
+        if(!roamer.roamPerched&&!roamer.roamHopping&&roamer.nextRoam>roamer.time){returned=YES;break;}
+    }
+    Check(visited.count==5 && returned,@"68 hops between all five real buttons then returns to tab-bar floor");
+    Check(fabs(roamer.sprite.center.y-[roamer floorY])<.1,@"68 return lands at exact current tab-bar support");
+    [roamer hopToSurface:buttons[2]];
+    buttons[2].hidden=YES;[roamer advance:.033];
+    Check(!roamer.roamHopping&&!roamer.roamPerched&&roamer.returningToFloor,@"68 hidden/recycled action cancels hop immediately");
+    buttons[2].hidden=NO;[roamer hopToSurface:buttons[2]];
+    column.hidden=YES;[roamer advance:.033];
+    Check(roamer.returningToFloor,@"68 hidden ancestor invalidates its action surfaces");column.hidden=NO;
+    UIScrollView *clip=[[UIScrollView alloc] initWithFrame:CGRectMake(0,0,100,100)];clip.clipsToBounds=YES;
+    [self.window addSubview:clip];[column removeFromSuperview];[clip addSubview:column];
+    [roamer scanSurfaces];Check(!roamer.weakSurfaces.count,@"68 offscreen clipped feed controls never become perches");
+    [column removeFromSuperview];[self.window addSubview:column];[clip removeFromSuperview];
+    [roamer scanSurfaces];[roamer hopToSurface:buttons[2]];
+    [column removeFromSuperview];[roamer advance:.033];
+    Check(!roamer.roamHopping&&roamer.returningToFloor,@"68 detached next-video surfaces release weak target");
+    Check([[buttons valueForKey:@"frame"] isEqual:frames],@"68 all native action frames unchanged");
+    NSUInteger finalGestures=0;for(UIButton *button in buttons)finalGestures+=button.gestureRecognizers.count;
+    Check(finalGestures==originalGestures,@"68 no gestures added to native controls");
+    [roamer refresh];[roamer pause];CGFloat before=roamer.time;
+    Check(roamer.link.paused&&roamer.sprite.hidden&&roamer.time==before,@"68 background pause stops motion and discovery");
+    [roamer.link invalidate];[roamer.sprite removeFromSuperview];
+    NSLog(@"PASS 68 roaming all five actions, live geometry, RTL, touch passthrough, recycling, clipping, bar return and paused animation");
+}

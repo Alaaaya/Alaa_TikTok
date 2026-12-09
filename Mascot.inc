@@ -17,7 +17,7 @@
     self.art.frame=CGRectOffset(self.bounds,(64-self.poseAnchor.x)/128*size,(128-self.poseAnchor.y)/128*size);
 }
 - (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)event {
-    return !self.hidden && self.alpha>.01 && CGRectContainsPoint(CGRectInset(self.bounds,-5,-5),p);
+    return NO; // Decoration must never consume a native feed/button touch.
 }
 @end
 @interface TTJokerPet : NSObject
@@ -25,6 +25,12 @@
 @property(nonatomic,strong) CADisplayLink *link;
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,weak) UITabBar *bar;
+@property(nonatomic,weak) UIView *feedRoot,*roamTarget;
+@property(nonatomic) BOOL roamHopping,roamPerched,roamReturning;
+@property(nonatomic) CGPoint roamStart;
+@property(nonatomic) CGRect roamLastRect;
+@property(nonatomic) CGFloat roamAge,roamDuration,roamWait,nextRoam;
+@property(nonatomic) NSUInteger roamVisits;
 @property(nonatomic) CGPoint velocity;
 @property(nonatomic) BOOL dragging,covered,uiHidden;
 @property(nonatomic) CFTimeInterval last,time,idle;
@@ -49,6 +55,11 @@
 - (void)dropToFloor;
 - (NSArray<NSValue *> *)surfaces;
 - (void)chooseFloor;
+- (BOOL)surfaceRect:(UIView *)view result:(CGRect *)result;
+- (NSArray<UIView *> *)roamSurfaces;
+- (void)hopToSurface:(UIView *)target;
+- (BOOL)advanceRoaming:(CGFloat)dt;
+- (BOOL)playAreaVisible;
 
 - (void)updateSprite:(NSString *)state;
 + (instancetype)shared;
@@ -61,9 +72,9 @@
     if((self=[super init])) {
         _direction=1;
         _sprite=[[TTJokerPetView alloc] initWithFrame:CGRectMake(40,100,44,44)];
-        _sprite.userInteractionEnabled=YES;_sprite.contentMode=UIViewContentModeScaleAspectFit;
-        _sprite.accessibilityLabel=@"Joker mascot";_sprite.isAccessibilityElement=YES;
-        [_sprite addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(drag:)]];
+        _sprite.userInteractionEnabled=NO;_sprite.contentMode=UIViewContentModeScaleAspectFit;
+        _sprite.accessibilityLabel=@"Joker mascot";_sprite.isAccessibilityElement=NO;
+
         NSNotificationCenter *n=NSNotificationCenter.defaultCenter;
         [n addObserver:self selector:@selector(refresh) name:UIApplicationDidBecomeActiveNotification object:nil];
         [n addObserver:self selector:@selector(pause) name:UIApplicationWillResignActiveNotification object:nil];
@@ -100,7 +111,10 @@
 - (void)attach:(UIViewController *)controller {
     if(!controller.isViewLoaded || !controller.view.window)return;
     UIView *host=controller.view.window;
+    CGRect feedRect=[controller.view convertRect:controller.view.bounds toView:host];
+    if(CGRectGetHeight(CGRectIntersection(feedRect,host.bounds))<MIN(100,feedRect.size.height*.5))return;
     if(self.host!=host){self.host=host;[host addSubview:self.sprite];self.sprite.center=CGPointMake(70,140);}
+    if(self.feedRoot!=controller.view){self.feedRoot=controller.view;self.nextScan=0;self.roamTarget=nil;self.roamHopping=NO;self.roamPerched=NO;}
     // Known tab controller or ancestor only, no full-window search per animation frame.
     UITabBarController *tabs=controller.tabBarController;
     self.bar=tabs.tabBar;
@@ -113,7 +127,7 @@
     }return floor-self.sprite.bounds.size.height/2;
 }
 - (void)refresh {
-    BOOL show=PB(@"tt.pet.enabled",NO) && self.host && !self.host.hidden && !self.covered && !self.uiHidden &&
+    BOOL show=[self playAreaVisible] && PB(@"tt.pet.enabled",NO) && self.host && !self.host.hidden && !self.covered && !self.uiHidden &&
         UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
     self.sprite.hidden=!show;
     CGFloat size=MAX(28,MIN(76, [D() objectForKey:@"tt.pet.size"]?[D() doubleForKey:@"tt.pet.size"]:44));
@@ -130,8 +144,8 @@
     if(show){[self.host bringSubviewToFront:self.sprite];CGPoint p=self.sprite.center;p.y=MIN(p.y,[self floorY]);self.sprite.center=p;}
 }
 - (void)step:(CADisplayLink *)link {
-    if(!self.host || self.host.hidden || self.sprite.hidden || self.covered || self.uiHidden ||
-       UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){self.link.paused=YES;self.last=0;return;}
+    if(![self playAreaVisible] || self.sprite.hidden || self.covered || self.uiHidden ||
+       UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){[self pause];return;}
     CGFloat dt=self.last?MIN(.04,MAX(0,link.timestamp-self.last)):0;self.last=link.timestamp;[self advance:dt];
 }
 - (uint32_t)random:(uint32_t)upper {
@@ -146,6 +160,7 @@
     if([action isEqual:@"jump"])self.velocity=CGPointMake(self.direction*95,-520);
 }
 - (void)dropToFloor {
+    self.roamHopping=NO;self.roamPerched=NO;self.roamTarget=nil;self.nextRoam=self.time+4;
     self.attachedRect=CGRectZero;self.attachmentAge=0;self.returningToFloor=YES;
     self.edgeCooldown=2;
     CGPoint p=self.sprite.center;CGFloat half=self.sprite.bounds.size.width/2;
@@ -157,41 +172,7 @@
     self.velocity=CGPointMake(0,90);
 }
 - (CGFloat)topY {return self.host.safeAreaInsets.top+self.sprite.bounds.size.height/2;}
-- (void)scanSurfaces {
-    // Bounded, low-frequency discovery. Weak references never keep feed cells alive.
-    self.nextScan=self.time+.6;
-    if(!self.host)return;
-    NSHashTable *found=[NSHashTable weakObjectsHashTable];
-    NSMutableArray *queue=[NSMutableArray arrayWithObject:self.host];
-    NSUInteger i=0;
-    while(i<queue.count && i<1400){
-        UIView *view=queue[i++];
-        if(view.hidden || view.alpha<.01 || view==self.sprite || [view isKindOfClass:TTJokerPetView.class])continue;
-        NSString *cls=NSStringFromClass(view.class).lowercaseString;
-        NSString *label=(view.accessibilityIdentifier ?: view.accessibilityLabel ?: @"").lowercaseString;
-        CGRect r=[view convertRect:view.bounds toView:self.host];
-        BOOL identified=[cls containsString:@"feedvideobutton"] || ([cls containsString:@"feed"] && [cls containsString:@"button"]);
-        if([view isKindOfClass:UIControl.class]){
-            for(NSString *key in @[@"like",@"comment",@"share",@"bookmark",@"favorite",@"collect",@"digg"])
-                if([label containsString:key])identified=YES;
-        }
-        if(identified && r.origin.x>self.host.bounds.size.width*.58 && r.size.width>=20 && r.size.width<100 &&
-            r.size.height>=20 && r.size.height<130 && CGRectIntersectsRect(r,self.host.bounds)){
-            [found addObject:view];
-        }else if(queue.count<1400)[queue addObjectsFromArray:view.subviews];
-    }
-    self.weakSurfaces=found;
-}
-- (NSArray<NSValue *> *)surfaces {
-    NSMutableArray *rects=[NSMutableArray new];
-    for(UIView *view in self.weakSurfaces){
-        if(view.window!=self.host || view.hidden || view.alpha<.01)continue;
-        BOOL visible=YES;for(UIView *p=view.superview;p && p!=self.host;p=p.superview)if(p.hidden || p.alpha<.01){visible=NO;break;}
-        if(!visible)continue;
-        CGRect r=[view convertRect:view.bounds toView:self.host];
-        if(CGRectIntersectsRect(r,self.host.bounds))[rects addObject:[NSValue valueWithCGRect:r]];
-    }return rects;
-}
+#include "MascotRoam.inc"
 - (void)chooseFloor {
     // Native context-aware weighted behaviours, based on Shimeji-ee's stand/sit 200,
     // walk/run 100 and crawl 10 ratios, with mobile-friendly shorter durations.
@@ -237,6 +218,7 @@
     self.stateAge+=dt;self.edgeCooldown=MAX(0,self.edgeCooldown-dt);
     if(self.time>=self.nextScan)[self scanSurfaces];
     if(self.dragging){self.dragVelocity*=pow(.16,dt);self.swing+=(MAX(-.65,MIN(.65,-self.dragVelocity/1900))-self.swing)*MIN(1,dt*9);[self updateSprite:@"drag"];return;}
+    if([self advanceRoaming:dt])return;
     BOOL attachedState=[@[@"climb",@"grab",@"wallsit",@"ceiling",@"hang"] containsObject:self.behavior];
     self.attachmentAge=attachedState?self.attachmentAge+dt:0;
     // Top contact is a touch-and-drop, never a ceiling crawl. Wall visits also end.
@@ -283,6 +265,10 @@
     BOOL grounded=fabs(p.y-support)<1 && fabs(self.velocity.y)<1;
     BOOL airborne=[@[@"jump",@"fall",@"thrown"] containsObject:self.behavior];
     if(grounded && !airborne){
+        if(self.remaining<=0 && self.time>=self.nextRoam && !self.returningToFloor){
+            NSArray *targets=[self roamSurfaces];
+            if(targets.count){self.roamVisits=0;[self hopToSurface:targets.firstObject];[self advanceRoaming:dt];return;}
+        }
         if(self.remaining<=0)[self chooseFloor];
         CGFloat speed=[self.behavior isEqual:@"walk"]?42:[self.behavior isEqual:@"run"]?95:[self.behavior isEqual:@"dash"]?175:[self.behavior isEqual:@"crawl"]?13:[self.behavior isEqual:@"trip"]?40:0;
         p.x+=self.direction*speed*dt;

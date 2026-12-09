@@ -214,6 +214,10 @@ static void AG66Fixture(UIWindow *window) {
         ShotView(self.window,@"66-targeted-fixture");
         NSLog(@"PASS UIKit glass/caption/arrow targeted smoke");exit(0);
     }
+    if([NSProcessInfo.processInfo.arguments containsObject:@"--roam-only"]){
+        #include "mascot_roam_smoke.inc"
+        NSLog(@"PASS UIKit roaming targeted smoke");exit(0);
+    }
     // Prime real AVPlayers before entering the long main-queue fixture block.
     // AVFoundation's main-queue readiness callbacks cannot drain reentrantly
     // from runUntilDate inside that same block.
@@ -399,6 +403,7 @@ static void AG66Fixture(UIWindow *window) {
         [D() setObject:folder forKey:@"tt.pet.pack"];[pet refresh];[pet updateSprite:@"climb"];
         Check(pet.sprite.image==pet.packFrames[@1],@"missing pose falls back to stand");
         #include "mascot_smoke.inc"
+        #include "mascot_roam_smoke.inc"
         #include "emoji_smoke.inc"
         [D() setObject:@"" forKey:@"tt.pet.pack"];[pet refresh];Check(!pet.packFrames,@"original default restored");
         [D() setBool:NO forKey:@"tt.pet.enabled"];[pet refresh];

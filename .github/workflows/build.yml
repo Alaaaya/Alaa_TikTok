@@ -60,6 +60,8 @@ jobs:
           /tmp/alaa-media-test
       - name: Targeted glass, caption and restore UIKit regressions
         run: bash tests/settings_preview.sh --local-only
+      - name: Mascot native geometry and passthrough smoke
+        run: bash tests/settings_preview.sh --roam-only
       - name: UIKit category and custom-art smoke
         run: bash tests/settings_preview.sh
       - uses: actions/upload-artifact@v4

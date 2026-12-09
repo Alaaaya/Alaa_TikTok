@@ -16,5 +16,17 @@ for text in ['shouldResolveExternalEntities=NO','1024*1024','<!DOCTYPE','<!ENTIT
  assert text in x,text
 for state in ['run','dash','lookup','dangle','lie','crawl','jump','bounce','ceiling','hang','grab','thrown','spin','sprawl','trip','wallsit']:
  assert '@"'+state+'"' in m,state
-assert 'weakObjectsHashTable' in m and 'self.time+.6' in m
+roam=Path('MascotRoam.inc').read_text()
+assert '#include "MascotRoam.inc"' in m
+assert 'weakObjectsHashTable' in roam and 'self.time+2' in roam
+assert 'i<700' in roam and 'found.count<8' in roam
+assert 'roamTarget' in m and 'weak) UIView *feedRoot,*roamTarget' in m
+assert '_sprite.userInteractionEnabled=NO' in m and 'return NO; // Decoration' in m
+assert 'addGestureRecognizer:' not in m
+assert 'self.link.paused=YES' in m and 'UIApplicationStateActive' in m
+for name in ['AWEFeedVideoButton','AWEPlayInteractionUserAvatarView','avatar','like','comment','bookmark','share']:
+ assert name in roam
+assert 'convertRect:view.bounds toView:self.host' in roam
+assert 'CGRectIntersection' in roam and 'p.clipsToBounds' in roam
+print('PASS 68 bounded weak native surfaces, RTL coordinate conversion, passive decoration and background pause')
 print('PASS bounded declarative XML and full native action vocabulary, weak cached surfaces')

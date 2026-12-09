@@ -34,7 +34,7 @@ cat > "$APP/Info.plist" <<'EOF'
 EOF
 UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
 python3 tests/bounded_simctl.py 90 boot "$UDID" || true
-python3 tests/bounded_simctl.py 180 bootstatus "$UDID" -b
+python3 tests/bounded_simctl.py 480 bootstatus "$UDID" -b
 python3 tests/bounded_simctl.py 30 spawn "$UDID" defaults write NSGlobalDomain AppleLanguages -array ar
 python3 tests/bounded_simctl.py 30 spawn "$UDID" defaults write NSGlobalDomain AppleLocale ar_SA
 python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"
@@ -67,7 +67,7 @@ trap capture_fixture EXIT
 set +e
 python3 tests/bounded_simctl.py 240 launch --console "$UDID" test.joker.preview "$@" 2>&1 | tee /tmp/joker-preview.log
 LAUNCH_STATUS=${PIPESTATUS[0]}
-if [ "$LAUNCH_STATUS" -eq 0 ] && [ "${1:-}" != '--glass-only' ]; then
+if [ "$LAUNCH_STATUS" -eq 0 ] && [ -z "${1:-}" ]; then
   # Fresh process, same production controller and strict modal assertions.
   python3 tests/bounded_simctl.py 120 launch --console "$UDID" test.joker.preview --native-presentations-only 2>&1 | tee -a /tmp/joker-preview.log
   LAUNCH_STATUS=${PIPESTATUS[0]}
@@ -82,6 +82,8 @@ fi
 ! grep -q 'FAIL ' /tmp/joker-preview.log
 if [ "${1:-}" = '--glass-only' ]; then
   grep -q 'PASS UIKit glass/caption/arrow targeted smoke' /tmp/joker-preview.log
+elif [ "${1:-}" = '--roam-only' ]; then
+  grep -q 'PASS UIKit roaming targeted smoke' /tmp/joker-preview.log
 else
   grep -q 'PASS UIKit synthetic grid/category/back/layout/art persistence smoke' /tmp/joker-preview.log
   grep -q 'PASS UIKit real native presentations smoke' /tmp/joker-preview.log

@@ -1,0 +1,129 @@
+// Reuses the pet's existing visible-only 30 Hz animation. Discovery is bounded
+// and infrequent; active hops only convert a handful of weak native view frames.
+- (BOOL)playAreaVisible {
+    if(!self.host || self.host.hidden || !self.host.window)return NO;
+    if(!self.feedRoot)return YES;
+    if(self.feedRoot.window!=self.host)return NO;
+    for(UIView *p=self.feedRoot;p;p=p.superview)if(p.hidden || p.alpha<.01)return NO;
+    CGRect r=[self.feedRoot convertRect:self.feedRoot.bounds toView:self.host];
+    return CGRectGetHeight(CGRectIntersection(r,self.host.bounds))>MIN(100,CGRectGetHeight(r)*.5);
+}
+- (BOOL)surfaceRect:(UIView *)view result:(CGRect *)result {
+    if(!view || view.window!=self.host || view==self.sprite)return NO;
+    CGRect r=[view convertRect:view.bounds toView:self.host];
+    // UIView conversion incorporates native transforms, nested scroll offsets
+    // and window coordinates without semantic RTL guesses or cached rectangles.
+    if(!isfinite(r.origin.x)||!isfinite(r.origin.y)||r.size.width<20||r.size.width>110||r.size.height<20||r.size.height>135)return NO;
+    CGRect visible=CGRectIntersection(r,self.host.bounds);
+    for(UIView *p=view;p;p=p.superview){
+        if(p.hidden || p.alpha<.01)return NO;
+        if(p.clipsToBounds)visible=CGRectIntersection(visible,[p convertRect:p.bounds toView:self.host]);
+        if(p==self.host)break;
+    }
+    if(CGRectIsNull(visible)||CGRectIsEmpty(visible)||visible.size.width<r.size.width*.8||visible.size.height<r.size.height*.8)return NO;
+    CGFloat half=self.sprite.bounds.size.height/2;
+    if(CGRectGetMinY(r)-half<[self topY] || CGRectGetMinY(r)-half>[self floorY])return NO;
+    if(result)*result=r;
+    return YES;
+}
+- (void)scanSurfaces {
+    self.nextScan=self.time+2;
+    NSHashTable *found=[NSHashTable weakObjectsHashTable];
+    if(![self playAreaVisible]){self.weakSurfaces=found;return;}
+    NSMutableArray *queue=[NSMutableArray arrayWithObject:self.host];
+    NSUInteger i=0;
+    while(i<queue.count && i<700 && found.count<8){
+        UIView *view=queue[i++];
+        if(view.hidden || view.alpha<.01 || [view isKindOfClass:TTJokerPetView.class])continue;
+        NSString *name=NSStringFromClass(view.class);
+        BOOL native=[name isEqualToString:@"AWEFeedVideoButton"] || [name isEqualToString:@"AWEPlayInteractionUserAvatarView"];
+        NSString *label=(view.accessibilityIdentifier ?: view.accessibilityLabel ?: @"").lowercaseString;
+        BOOL identified=native;
+        if([view isKindOfClass:UIControl.class]){
+            for(NSString *key in @[@"avatar",@"like",@"comment",@"share",@"bookmark",@"favorite",@"collect",@"digg"])
+                if([label containsString:key]){identified=YES;break;}
+        }
+        CGRect r;
+        if(identified && [self surfaceRect:view result:&r]){
+            // Physical native geometry, never semantic leading/trailing. RTL may
+            // put the very same native action column on the LEFT of the video.
+            if(native || CGRectGetMidX(r)<self.host.bounds.size.width*.42 || CGRectGetMidX(r)>self.host.bounds.size.width*.58)[found addObject:view];
+        }else{
+            for(UIView *child in view.subviews){if(queue.count>=700)break;[queue addObject:child];}
+        }
+    }
+    self.weakSurfaces=found;
+}
+- (NSArray<NSValue *> *)surfaces {
+    NSMutableArray *rects=[NSMutableArray new];
+    for(UIView *view in self.weakSurfaces){CGRect r;if([self surfaceRect:view result:&r])[rects addObject:[NSValue valueWithCGRect:r]];}
+    return rects;
+}
+- (NSArray<UIView *> *)roamSurfaces {
+    NSMutableArray *views=[NSMutableArray new];
+    for(UIView *view in self.weakSurfaces)if([self surfaceRect:view result:NULL])[views addObject:view];
+    // The lowest native control is the first step up from the tab bar.
+    [views sortUsingComparator:^NSComparisonResult(UIView *a,UIView *b){
+        CGFloat ay=[a convertRect:a.bounds toView:self.host].origin.y,by=[b convertRect:b.bounds toView:self.host].origin.y;
+        return ay>by?NSOrderedAscending:ay<by?NSOrderedDescending:NSOrderedSame;
+    }];
+    return views;
+}
+- (void)hopToSurface:(UIView *)target {
+    self.roamStart=self.sprite.center;self.roamTarget=target;self.roamReturning=target==nil;
+    self.roamHopping=YES;self.roamPerched=NO;self.roamAge=0;
+    self.roamDuration=.8;self.returningToFloor=NO;
+    self.roamLastRect=CGRectZero;
+    if(target)[self surfaceRect:target result:&_roamLastRect];
+    [self begin:@"jump" duration:1.2];
+}
+- (BOOL)advanceRoaming:(CGFloat)dt {
+    if(!self.roamHopping && !self.roamPerched)return NO;
+    CGRect r=CGRectZero;
+    if(!self.roamTarget && !self.roamReturning){[self dropToFloor];return NO;}
+    if(self.roamTarget){
+        if(![self surfaceRect:self.roamTarget result:&r] ||
+           (!CGRectIsEmpty(self.roamLastRect) && hypot(CGRectGetMidX(r)-CGRectGetMidX(self.roamLastRect),CGRectGetMidY(r)-CGRectGetMidY(self.roamLastRect))>100)){
+            [self dropToFloor];return NO;
+        }
+        self.roamLastRect=r;
+    }else if(self.roamPerched){[self dropToFloor];return NO;}
+    CGFloat half=self.sprite.bounds.size.height/2;
+    CGPoint destination=self.roamTarget?CGPointMake(CGRectGetMidX(r),CGRectGetMinY(r)-half):CGPointMake(self.host.bounds.size.width*.6,[self floorY]);
+    destination.x=MAX(half,MIN(self.host.bounds.size.width-half,destination.x));
+    if(self.roamHopping){
+        self.roamAge+=dt;CGFloat t=MIN(1,self.roamAge/self.roamDuration);
+        CGFloat ease=t*t*(3-2*t);
+        CGPoint p=CGPointMake(self.roamStart.x+(destination.x-self.roamStart.x)*ease,
+            self.roamStart.y+(destination.y-self.roamStart.y)*ease-sin(t*M_PI)*55);
+        p.y=MAX([self topY],MIN([self floorY],p.y));
+        self.direction=destination.x>=self.roamStart.x?1:-1;
+        self.sprite.center=p;[self updateSprite:@"jump"];
+        if(t>=1){
+            self.roamHopping=NO;
+            if(self.roamTarget){
+                self.roamPerched=YES;self.roamVisits++;self.roamWait=1.4+[self random:80]/100.;
+                NSArray *poses=@[@"sit",@"lookup",@"spin",@"dangle"];
+                [self begin:poses[(self.roamVisits-1)%poses.count] duration:self.roamWait];
+            }else{
+                self.nextRoam=self.time+5;[self begin:@"stand" duration:1];
+            }
+        }
+        return YES;
+    }
+    // Hold feet to the live native button as it moves, without changing the
+    // control, its gestures, transform, alpha, hierarchy or touch targets.
+    self.sprite.center=destination;[self updateSprite:self.behavior];
+    self.roamWait-=dt;
+    if(self.roamWait<=0){
+        NSArray *targets=[self roamSurfaces];UIView *next=nil;
+        if(self.roamVisits<5){
+            for(UIView *candidate in targets){
+                CGRect candidateRect;if(candidate==self.roamTarget || ![self surfaceRect:candidate result:&candidateRect])continue;
+                if(CGRectGetMinY(candidateRect)<CGRectGetMinY(r)-8){next=candidate;break;}
+            }
+        }
+        [self hopToSurface:next];
+    }
+    return YES;
+}

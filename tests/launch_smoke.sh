@@ -28,7 +28,7 @@ codesign --force --sign - "$APP/LaunchTweak.dylib"
 codesign --force --sign - "$APP"
 UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
 python3 tests/bounded_simctl.py 90 boot "$UDID" || true
-python3 tests/bounded_simctl.py 180 bootstatus "$UDID" -b
+python3 tests/bounded_simctl.py 480 bootstatus "$UDID" -b
 python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"
 python3 - "$UDID" <<'PY'
 import subprocess,sys
