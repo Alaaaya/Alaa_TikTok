@@ -971,6 +971,26 @@ static void Shot(TTGSettingsController *vc,NSString *name) {ShotView(vc.view,nam
 - (UIGestureRecognizerState)state{return self.fixtureState;}
 - (CGPoint)translationInView:(UIView *)view{return self.fixtureDelta;}
 @end
+// Observe the real public lifecycle without replacing presentation or state.
+static void JK61PresentationState(UIViewController *vc,NSString *event){
+    UIApplication *app=UIApplication.sharedApplication;
+    UIWindow *window=vc.viewIfLoaded.window;
+    NSLog(@"61 lifecycle %@ appState=%ld main=%d window=%@ key=%d hidden=%d scene=%@ sceneState=%ld root=%@ presented=%@ presenting=%@ transition=%@",event,(long)app.applicationState,NSThread.isMainThread,window,window.isKeyWindow,window.hidden,window.windowScene,(long)(window.windowScene?window.windowScene.activationState:-99),window.rootViewController,vc.presentedViewController,vc.presentingViewController,vc.transitionCoordinator);
+}
+@interface JK61ObservedSettings:TTGSettingsController @end
+@implementation JK61ObservedSettings
+- (void)viewDidAppear:(BOOL)animated{[super viewDidAppear:animated];JK61PresentationState(self,@"viewDidAppear");}
+- (void)viewWillDisappear:(BOOL)animated{JK61PresentationState(self,@"viewWillDisappear");[super viewWillDisappear:animated];}
+- (void)presentViewController:(UIViewController *)controller animated:(BOOL)animated completion:(void (^)(void))completion{
+    JK61PresentationState(self,@"presentation requested");
+    NSLog(@"61 requested controller=%@ style=%ld",controller,(long)controller.modalPresentationStyle);
+    [super presentViewController:controller animated:animated completion:^{
+        JK61PresentationState(self,@"presentation completed");
+        if(completion)completion();
+    }];
+    JK61PresentationState(self,@"presentation returned");
+}
+@end
 @interface PreviewApp:UIResponder<UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
 @end
@@ -1038,6 +1058,9 @@ static void AG66Fixture(UIWindow *window) {
     NSLog(@"PASS 66 real UIKit glass reuse, 5 original native controls, hit-testing and reversible geometry");
 }
 @implementation PreviewApp
+- (void)applicationDidBecomeActive:(UIApplication *)app{NSLog(@"61 application did become active state=%ld",(long)app.applicationState);}
+- (void)applicationWillResignActive:(UIApplication *)app{NSLog(@"61 application will resign active state=%ld",(long)app.applicationState);}
+- (void)applicationDidEnterBackground:(UIApplication *)app{NSLog(@"61 application did enter background state=%ld",(long)app.applicationState);}
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     [[UIView appearance] setSemanticContentAttribute:UISemanticContentAttributeForceRightToLeft];
     [[UILabel appearance] setTextAlignment:NSTextAlignmentRight];
@@ -1046,7 +1069,7 @@ static void AG66Fixture(UIWindow *window) {
     CAGradientLayer *backdrop=[CAGradientLayer layer];backdrop.frame=self.window.bounds;
     backdrop.colors=@[(id)UIColor.systemTealColor.CGColor,(id)UIColor.systemOrangeColor.CGColor,(id)UIColor.systemBlueColor.CGColor];
     [self.window.layer insertSublayer:backdrop atIndex:0];
-    TTGSettingsController *vc=[TTGSettingsController new];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
+    TTGSettingsController *vc=[JK61ObservedSettings new];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
     BOOL nativeOnly=[NSProcessInfo.processInfo.arguments containsObject:@"--native-presentations-only"];
     if(!nativeOnly){
     #include "remote67_smoke.inc"
@@ -1284,9 +1307,11 @@ static void AG66Fixture(UIWindow *window) {
                 NSLog(@"PASS UIKit synthetic grid/category/back/layout/art persistence smoke");
                 fflush(stdout);exit(0);
             }
+            JK61PresentationState(vc,@"before barPicker");
             [vc barPicker:nil];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
                 NSLog(@"61 presenter after picker %@ presented=%@ transition=%@ window=%@",vc,vc.presentedViewController,vc.transitionCoordinator,vc.view.window);
+                JK61PresentationState(vc,@"picker assertion");
                 Check([vc.presentedViewController isKindOfClass:UIColorPickerViewController.class],@"61 public native color picker presented");
                 UIColorPickerViewController *picker=(id)vc.presentedViewController;
                 Check(!picker.supportsAlpha,@"61 custom bar color remains opaque/readable");
