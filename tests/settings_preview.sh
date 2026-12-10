@@ -63,7 +63,16 @@ capture_fixture() {
   container=$(xcrun simctl get_app_container "$UDID" test.joker.preview data) || return 0
   cp "$container/Documents/shots/"*.png settings-shots/ 2>/dev/null || true
 }
-trap capture_fixture EXIT
+finish_fixture() {
+  local status=$?
+  trap - EXIT
+  capture_fixture || true
+  if [ "$status" -ne 0 ]; then
+    python3 tests/picker_failure_diagnostics.py "$UDID" || true
+  fi
+  exit "$status"
+}
+trap finish_fixture EXIT
 set +e
 python3 tests/bounded_simctl.py 240 launch --console "$UDID" test.joker.preview "$@" 2>&1 | tee /tmp/joker-preview.log
 LAUNCH_STATUS=${PIPESTATUS[0]}
@@ -76,10 +85,7 @@ if [ "$LAUNCH_STATUS" -eq 0 ] && [ -z "${1:-}" ]; then
   LAUNCH_STATUS=${PIPESTATUS[0]}
 fi
 set -e
-capture_fixture
-trap - EXIT
 if [ "$LAUNCH_STATUS" -ne 0 ]; then
-  find "$HOME/Library/Logs/DiagnosticReports" -name '*Joker*' -type f -exec tail -c 16000 {} \; || true
   exit "$LAUNCH_STATUS"
 fi
 ! grep -q 'FAIL ' /tmp/joker-preview.log
