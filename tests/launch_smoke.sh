@@ -40,7 +40,7 @@ if ! python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"; then
 fi
 # Preserve UIKit/system evidence for any failure, including missing completion.
 trap 'status=$?; if [ "$status" -ne 0 ]; then python3 tests/picker_failure_diagnostics.py "$UDID" || true; fi; exit "$status"' EXIT
-python3 - "$UDID" <<'PY' 
+python3 - "$UDID" <<'PY'
 import pathlib,subprocess,sys
 log=pathlib.Path('settings-shots/production-launch.txt')
 with log.open('w') as output:

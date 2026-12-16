@@ -24,6 +24,8 @@ codesign --force --sign - "$APP"
 UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
 # Preserve rendered evidence even when a strict native assertion exits early.
 collect_reference69_shots() {
+  local status=$?
+  if [ "$status" -ne 0 ]; then python3 tests/picker_failure_diagnostics.py "$UDID" || true; fi
   mkdir -p settings-shots/reference69/crash-reports
   find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'Reference69*' -exec cp {} settings-shots/reference69/crash-reports/ \; 2>/dev/null || true
   local container
