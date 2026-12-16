@@ -47,7 +47,6 @@ jobs:
           missing=()
           command -v ldid >/dev/null || missing+=(ldid)
           command -v gmake >/dev/null || missing+=(make)
-          command -v dpkg-deb >/dev/null || missing+=(dpkg)
           if [ "${#missing[@]}" -gt 0 ]; then
             HOMEBREW_NO_INSTALL_UPGRADE=1 brew install "${missing[@]}"
           fi
@@ -55,9 +54,9 @@ jobs:
         env:
           THEOS: ${{ github.workspace }}/theos
         run: |
-          gmake package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          # Standalone dylib only: no Debian packaging or dpkg dependency.
+          gmake all FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
           mkdir -p out
-          cp packages/*.deb out/
           cp .theos/obj/Alaa_TikTok.dylib out/ || find .theos -name 'Alaa_TikTok.dylib' -exec cp {} out/ \;
           xcrun lipo out/Alaa_TikTok.dylib -verify_arch arm64 arm64e
           codesign --force --sign - out/Alaa_TikTok.dylib
