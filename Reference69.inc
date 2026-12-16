@@ -513,7 +513,7 @@ static void RR69Bind(RR69State *s,RR69Button *b,UIView *native,BOOL count){
     b.countLabel.text=count&&native?JKCountText(native,0):nil;
     b.accessibilityValue=b.countLabel.text;
 }
-static UIView *RR69HeaderLabel(RR69State *s,NSString *identifier,NSString *text,BOOL bold){
+static RR69Button *RR69HeaderLabel(RR69State *s,NSString *identifier,NSString *text,BOOL bold){
     RR69Button *b=RR69Make(s,s.surface,identifier,nil,0,NO);
     RR69Label *l=[RR69Label new];l.tag=1;l.text=text;l.textColor=bold?UIColor.whiteColor:[UIColor colorWithWhite:1 alpha:.6];
     l.font=[UIFont systemFontOfSize:22 weight:bold?UIFontWeightBold:UIFontWeightSemibold];l.textAlignment=NSTextAlignmentLeft;l.userInteractionEnabled=NO;
