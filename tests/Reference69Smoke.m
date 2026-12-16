@@ -1,6 +1,12 @@
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
+@interface AWEFeedScrollView:UIScrollView @end
+@implementation AWEFeedScrollView
+- (BOOL)isDragging{return YES;}
+@end
+@interface AWECommentFeedScrollView:AWEFeedScrollView @end
+@implementation AWECommentFeedScrollView @end
 @interface TTKTabBar:UIView @end
 @implementation TTKTabBar
 - (void)layoutSubviews {[super layoutSubviews];NSUInteger i=0;for(UIView *v in self.subviews)if([v isKindOfClass:UIControl.class]){v.frame=CGRectMake(self.bounds.size.width*i/5,0,self.bounds.size.width/5,49);i++;}}
@@ -32,7 +38,7 @@ static UIView *Find(UIView *v,NSString *name){if([v.accessibilityLabel isEqual:n
 static void SettingsTest(NSString *mode){
     NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
     BOOL fresh=[mode isEqual:@"--settings-default"];
-    if(fresh)[defaults removeObjectForKey:@"tt.reference69.enabled"];
+    if(fresh){[defaults removeObjectForKey:@"tt.reference69.enabled"];[defaults removeObjectForKey:@"tt.reference69.scrollMode"];}
     TikDogSettingsViewController *controller=[TikDogSettingsViewController new];
     [controller loadViewIfNeeded];
     UIView *original=[[UIView alloc] initWithFrame:CGRectMake(0,0,390,37)];
@@ -42,7 +48,8 @@ static void SettingsTest(NSString *mode){
     UIView *header=table.tableHeaderView;
     UISwitch *toggle=(id)Find(header,@"reference69.enabled");
     Assert([toggle isKindOfClass:UISwitch.class],@"69 native TikDog hook attaches real settings switch");
-    Assert(controller.originalAppearances==1&&original.superview==header,@"69 native original settings method and header preserved");
+    Assert(controller.originalAppearances==1,@"69 original settings appearance called exactly once");
+    Assert(original.superview==header,@"69 native original header preserved after table replacement");
     Assert(table.dataSource==dataSource&&table.delegate==delegate,@"69 TikDog native cells and delegates preserved");
     BOOL expected=![mode isEqual:@"--settings-off-relaunch"];
     Assert(toggle.on==expected,fresh?@"69 switch defaults ON with no stored key":@"69 settings value survives process relaunch");
@@ -54,6 +61,23 @@ static void SettingsTest(NSString *mode){
         [controller viewWillAppear:NO];
         Assert(toggle.on==!fresh,@"69 reopening native settings retains changed switch");
     }
+    UISegmentedControl *picker=(id)Find(header,@"reference69.scrollMode");
+    Assert([picker isKindOfClass:UISegmentedControl.class]&&picker.numberOfSegments==3,@"69 exactly one three-option scroll picker");
+    NSInteger expectedMode=(fresh||[mode isEqual:@"--settings-zero-relaunch"])?0:([mode isEqual:@"--settings-off-relaunch"]?1:2);
+    Assert(picker.selectedSegmentIndex==expectedMode,@"69 default no effect and all modes survive independent relaunch");
+    BOOL master=toggle.on;
+    picker.selectedSegmentIndex=(expectedMode+1)%3;[picker sendActionsForControlEvents:UIControlEventValueChanged];
+    [controller viewWillAppear:NO];
+    Assert(picker.selectedSegmentIndex==(expectedMode+1)%3&&toggle.on==master,@"69 scroll picker persists without changing master switch");
+    if([mode isEqual:@"--settings-on-relaunch"]){
+        for(id invalid in @[@"1",@YES,@(-1),@(3),@(1.5),[NSArray new],[NSDictionary new]]){
+            [defaults setObject:invalid forKey:@"tt.reference69.scrollMode"];[controller viewWillAppear:NO];
+            Assert(picker.selectedSegmentIndex==0,@"69 malformed scroll preference restores default no effect");
+        }
+        [defaults removeObjectForKey:@"tt.reference69.scrollMode"];[controller viewWillAppear:NO];
+        Assert(picker.selectedSegmentIndex==0,@"69 missing scroll preference is no effect");
+        [defaults setInteger:0 forKey:@"tt.reference69.scrollMode"];
+    }
     [defaults synchronize];
     NSLog(@"PASS Reference69 TikDog settings %@",mode);fflush(stdout);exit(0);
 }
@@ -63,6 +87,58 @@ static void Shot(UIWindow *w,NSString *name){
     UIGraphicsImageRenderer *r=[[UIGraphicsImageRenderer alloc] initWithSize:w.bounds.size];
     UIImage *image=[r imageWithActions:^(__unused UIGraphicsImageRendererContext *ctx){[w drawViewHierarchyInRect:w.bounds afterScreenUpdates:YES];}];
     [UIImagePNGRepresentation(image) writeToFile:[dir stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"png"]] atomically:YES];
+}
+static void ScrollTest(UIWindow *window,NSArray *tabs,void (*apply)(UIWindow *)){
+    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    AWEFeedScrollView *scroll=[[AWEFeedScrollView alloc] initWithFrame:window.rootViewController.view.bounds];
+    scroll.contentSize=CGSizeMake(scroll.bounds.size.width,scroll.bounds.size.height*4);scroll.userInteractionEnabled=NO;
+    [window.rootViewController.view insertSubview:scroll atIndex:0];
+    UIView *surface=Find(window,@"reference69.surface");UIView *dock=Find(surface,@"reference69.dock");
+    id state=[surface valueForKey:@"owner"];
+    [defaults removeObjectForKey:@"tt.reference69.scrollMode"];apply(window);
+    scroll.contentOffset=CGPointMake(0,40);
+    Assert(CGAffineTransformIsIdentity(dock.transform)&&fabs(dock.bounds.size.width-(surface.bounds.size.width-44))<.1,@"69 default scrolling has NO effect");
+    Shot(window,@"69-scroll-default");
+    [defaults setInteger:1 forKey:@"tt.reference69.scrollMode"];apply(window);scroll.contentOffset=CGPointMake(0,80);
+    Assert(fabs(dock.transform.a-.84)<.001&&fabs(dock.transform.d-.84)<.001,@"69 light mode keeps exact .84 shrink");
+    apply(window);Assert(fabs(dock.transform.a-.84)<.001,@"69 light shrink survives relayout");
+    Shot(window,@"69-scroll-light");
+    [defaults setInteger:2 forKey:@"tt.reference69.scrollMode"];[(UIControl *)tabs[4] setSelected:YES];apply(window);
+    scroll.contentOffset=CGPointMake(0,120);
+    UIButton *circle=(id)Find(surface,@"reference69.expand");
+    Assert(!circle.hidden&&fabs(dock.bounds.size.width-56)<.1&&fabs(dock.bounds.size.height-56)<.1,@"69 down collapses to 56pt circle");
+    Assert([circle.accessibilityValue isEqual:@"Profile"]&&circle.currentImage!=nil,@"69 circle carries only selected tab icon");
+    for(UIButton *tab in [state valueForKey:@"tabs"])Assert(tab.hidden&&tab.accessibilityElementsHidden,@"69 minimized tabs hidden visually and from accessibility");
+    Assert(fabs(CGRectGetMaxX(dock.frame)-(surface.bounds.size.width-22))<.1,@"69 circle is bottom trailing");
+    apply(window);Assert(!circle.hidden&&fabs(dock.bounds.size.width-56)<.1,@"69 relayout preserves circle state");
+    Shot(window,@"69-scroll-circle");
+    CGPoint circlePoint=[circle convertPoint:CGPointMake(28,28) toView:window];
+    Assert([window hitTest:circlePoint withEvent:nil]==circle,@"69 physical circle hit never routes native tab");
+    scroll.contentOffset=CGPointMake(0,90);Assert(circle.hidden&&dock.bounds.size.width>56,@"69 up expands");
+    scroll.contentOffset=CGPointMake(0,130);
+    [circle sendActionsForControlEvents:UIControlEventTouchUpInside];Assert(circle.hidden,@"69 tapping circle expands without tab activation");
+    // Horizontal, nested and comment list updates cannot drive the feed state.
+    scroll.contentOffset=CGPointMake(30,130);Assert(circle.hidden,@"69 horizontal motion ignored");
+    AWECommentFeedScrollView *comment=[[AWECommentFeedScrollView alloc] initWithFrame:scroll.bounds];comment.contentSize=scroll.contentSize;
+    [window.rootViewController.view insertSubview:comment atIndex:0];comment.contentOffset=CGPointMake(0,40);Assert(circle.hidden,@"69 comments ignored");[comment removeFromSuperview];
+    AWEFeedScrollView *nested=[[AWEFeedScrollView alloc] initWithFrame:scroll.bounds];nested.contentSize=scroll.contentSize;[scroll addSubview:nested];nested.contentOffset=CGPointMake(0,40);Assert(circle.hidden,@"69 nested scrolling ignored");[nested removeFromSuperview];
+    scroll.contentOffset=CGPointMake(30,170);
+    UIGestureRecognizer *observer=circle.gestureRecognizers.firstObject;UITouch *a=[UITouch new],*b=[UITouch new];
+    [observer touchesBegan:[NSSet setWithObject:a] withEvent:nil];[observer touchesBegan:[NSSet setWithObject:b] withEvent:nil];
+    CGRect held=dock.frame;scroll.contentOffset=CGPointMake(30,140);apply(window);
+    Assert(CGRectEqualToRect(held,dock.frame)&&!circle.hidden,@"69 held circle geometry frozen during scroll and relayout");
+    [observer touchesEnded:[NSSet setWithObject:a] withEvent:nil];scroll.contentOffset=CGPointMake(30,110);
+    Assert(!circle.hidden,@"69 second held finger prevents expansion");
+    [observer touchesCancelled:[NSSet setWithObject:b] withEvent:nil];[observer reset];
+    [circle sendActionsForControlEvents:UIControlEventTouchUpInside];Assert(circle.hidden,@"69 circle tap expands after all touches end");
+    if([NSProcessInfo.processInfo.arguments containsObject:@"--scroll-idle"]){
+        [defaults setInteger:1 forKey:@"tt.reference69.scrollMode"];apply(window);scroll.contentOffset=CGPointMake(30,210);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.12*NSEC_PER_SEC)),dispatch_get_main_queue(),^{scroll.contentOffset=CGPointMake(30,250);});
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.23*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(fabs(dock.transform.a-.84)<.001,@"69 light restore coalesces to latest scroll event");});
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(CGAffineTransformIsIdentity(dock.transform),@"69 light restore after idle");[defaults removeObjectForKey:@"tt.reference69.scrollMode"];NSLog(@"PASS Reference69 scroll idle restore");fflush(stdout);exit(0);});return;
+    }
+    [(UIControl *)tabs[4] setSelected:NO];[defaults removeObjectForKey:@"tt.reference69.scrollMode"];apply(window);[scroll removeFromSuperview];
+    Assert(CGAffineTransformIsIdentity(dock.transform)&&circle.hidden,@"69 restoring default clears all scroll effects");
 }
 @interface R69App:UIResponder<UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
@@ -98,6 +174,9 @@ static void Shot(UIWindow *w,NSString *name){
         if([NSProcessInfo.processInfo.arguments containsObject:@"--ui-gestures"]){
             [NSTimer scheduledTimerWithTimeInterval:.03 repeats:YES block:^(NSTimer *t){apply(self.window);[bar setNeedsLayout];[bar layoutIfNeeded];}];return;
         }
+        ScrollTest(self.window,tabs,apply);
+        if([NSProcessInfo.processInfo.arguments containsObject:@"--scroll-idle"])return;
+        Assert(self.hits.count==0,@"69 circle expansion never activates native tab");
         Assert(bar.alpha==1&&rail.alpha==1,@"69 native interaction ancestors remain visible");
         NSArray *labels=@[@"Home",@"For You",@"Inbox",@"Search",@"Profile",@"Create",@"Reels header",@"Friends",@"Like",@"Repost in share sheet",@"Send"];
         for(NSString *name in labels){UIButton *button=(id)Find(surface,name);Assert(button!=nil&&button.enabled,[NSString stringWithFormat:@"69 available %@",name]);[button sendActionsForControlEvents:UIControlEventTouchUpInside];}

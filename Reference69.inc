@@ -1,7 +1,17 @@
 #import <UIKit/UIGestureRecognizerSubclass.h>
 // Reference layout, native destinations and native share actions only.
 // No network, private selectors, gesture target inspection or invented counts.
+typedef NS_ENUM(NSInteger, RR69ScrollMode) { RR69ScrollNone=0, RR69ScrollLight=1, RR69ScrollCircle=2 };
+static NSString *const RR69ScrollModeKey=@"tt.reference69.scrollMode";
+static RR69ScrollMode RR69Mode(void){
+    id value=[NSUserDefaults.standardUserDefaults objectForKey:RR69ScrollModeKey];
+    if(![value isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID())return RR69ScrollNone;
+    double number=[value doubleValue];
+    return number==1?RR69ScrollLight:(number==2?RR69ScrollCircle:RR69ScrollNone);
+}
 @class RR69State;
+static void TTReference69Expand(RR69State *s);
+
 @interface RR69Surface:UIView
 @property(nonatomic,weak) RR69State *owner;
 @end
@@ -46,6 +56,11 @@ static BOOL RR69Invoke(UIView *v) {
 @interface RR69State:NSObject
 @property(nonatomic,strong) RR69Surface *surface;
 @property(nonatomic,strong) UIView *dock,*selection,*menuPanel;
+@property(nonatomic,strong) UIButton *expandButton;
+@property(nonatomic) CGRect expandedFrame;
+@property(nonatomic) NSUInteger activeTab;
+@property(nonatomic) BOOL minimized;
+@property(nonatomic) RR69ScrollMode scrollMode;
 @property(nonatomic,strong) RR69Button *menuSave,*menuMore;
 @property(nonatomic,strong) NSMutableArray<RR69Button *> *tabs,*actions,*top;
 @property(nonatomic,strong) NSMapTable<UIView *,NSNumber *> *hidden;
@@ -88,7 +103,11 @@ static void RR69Move(RR69State *s,UIView *native,CGRect target,UIView *coordinat
     if(![s.observers objectForKey:native]){RR69Observer *observer=[RR69Observer new];observer.owner=s;[native addGestureRecognizer:observer];[s.observers setObject:observer forKey:native];}
 }
 static UIView *RR69Hit(RR69Surface *surface,UIView *candidate,CGPoint p,UIEvent *event){
-    if(candidate==surface)return nil;
+    if(candidate==surface){
+        // Old tab portals must not activate invisible native tabs behind the circle.
+        if(surface.owner.minimized&&CGRectContainsPoint(surface.owner.expandedFrame,p))return surface;
+        return nil;
+    }
     UIView *v=candidate;while(v&&v!=surface&&![v isKindOfClass:RR69Button.class])v=v.superview;
     if([v isKindOfClass:RR69Button.class]){
         RR69Button *b=(id)v;
@@ -111,14 +130,59 @@ static void RR69Release(RR69State *s) {
     for(UIView *v in s.hidden.keyEnumerator.allObjects)v.alpha=[[s.hidden objectForKey:v] doubleValue];
     [s.hidden removeAllObjects];
 }
-static void RR69Scroll(UIWindow *w){
-    RR69State *s=objc_getAssociatedObject(w,RR69Key);if(!s||s.tracking)return;
+static void RR69DockLayout(RR69State *s){
+    if(s.tracking)return;
+    s.dock.transform=CGAffineTransformIdentity;
+    BOOL circle=s.scrollMode==RR69ScrollCircle&&s.minimized;
+    CGRect full=s.expandedFrame;
+    s.dock.frame=circle?CGRectMake(CGRectGetMaxX(full)-56,CGRectGetMaxY(full)-56,56,56):full;
+    s.dock.layer.cornerRadius=circle?28:30;
+    s.selection.hidden=circle;
+    for(RR69Button *tab in s.tabs){tab.hidden=circle;tab.accessibilityElementsHidden=circle;}
+    s.expandButton.hidden=!circle;s.expandButton.frame=s.dock.bounds;
+    RR69Button *selected=s.tabs[MIN(s.activeTab,s.tabs.count-1)];
+    [s.expandButton setImage:selected.currentImage forState:UIControlStateNormal];
+    s.expandButton.accessibilityValue=selected.accessibilityLabel;
+    s.dock.transform=!circle&&s.scrollMode==RR69ScrollLight&&s.collapsed?CGAffineTransformMakeScale(.84,.84):CGAffineTransformIdentity;
+}
+static void TTReference69Expand(RR69State *s){
+    if(s.tracking){__weak RR69State *weak=s;s.afterTouch=^{TTReference69Expand(weak);};return;}
+    s.minimized=NO;RR69DockLayout(s);[s.bar setNeedsLayout];
+}
+@interface RR69ExpandTarget:NSObject
+@property(nonatomic,weak) RR69State *owner;
+- (void)expand;
+@end
+@implementation RR69ExpandTarget
+- (void)expand {TTReference69Expand(self.owner);}
+@end
+static void RR69Scroll(UIScrollView *scroll,CGPoint previous){
+    RR69State *s=objc_getAssociatedObject(scroll.window,RR69Key);
+    if(!s||s.tracking||!s.rail.window||(!scroll.dragging&&!scroll.decelerating))return;
+    CGFloat dx=scroll.contentOffset.x-previous.x,dy=scroll.contentOffset.y-previous.y;
+    if(fabs(dy)<.5||fabs(dy)<=fabs(dx)||scroll.contentSize.height<=scroll.bounds.size.height)return;
+    // Only the outer vertical feed pager, never comments, carousels or nested lists.
+    BOOL feed=NO;
+    for(UIView *v=scroll;v;v=v.superview){
+        NSString *name=NSStringFromClass(v.class).lowercaseString;
+        if([name containsString:@"comment"]||[name containsString:@"reply"]||[name containsString:@"profile"]||[name containsString:@"horizontal"])return;
+        if(v!=scroll&&[v isKindOfClass:UIScrollView.class])return;
+        if([name containsString:@"feed"])feed=YES;
+    }
+    if(!feed)return;
+    // Ignore bounce-back at either edge. UIKit increasing contentOffset.y is down.
+    CGFloat bottom=MAX(-scroll.adjustedContentInset.top,scroll.contentSize.height-scroll.bounds.size.height+scroll.adjustedContentInset.bottom);
+    if(scroll.contentOffset.y < -scroll.adjustedContentInset.top || scroll.contentOffset.y>bottom)return;
+    RR69ScrollMode mode=RR69Mode();
+    if(mode!=s.scrollMode){s.scrollMode=mode;s.minimized=NO;s.collapsed=NO;++s.scrollGeneration;}
+    if(mode==RR69ScrollNone){RR69DockLayout(s);return;}
+    if(mode==RR69ScrollCircle){s.minimized=dy>0;RR69DockLayout(s);return;}
     s.collapsed=YES;NSUInteger generation=++s.scrollGeneration;
-    [UIView animateWithDuration:.16 animations:^{s.dock.transform=CGAffineTransformMakeScale(.84,.84);}];
+    [UIView animateWithDuration:.16 animations:^{RR69DockLayout(s);}];
     __weak RR69State *weak=s;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         RR69State *state=weak;if(!state||state.scrollGeneration!=generation)return;state.collapsed=NO;
-        if(!state.tracking)[UIView animateWithDuration:.2 animations:^{state.dock.transform=CGAffineTransformIdentity;}];
+        if(!state.tracking)[UIView animateWithDuration:.2 animations:^{RR69DockLayout(state);}];
     });
 }
 static void RR69Hide(RR69State *s,UIView *v){if(!v)return;if(![s.hidden objectForKey:v])[s.hidden setObject:@(v.alpha) forKey:v];v.alpha=0;}
@@ -200,6 +264,11 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
         s.dock=[UIView new];s.dock.backgroundColor=[UIColor colorWithWhite:.055 alpha:.96];s.dock.layer.cornerRadius=30;s.dock.accessibilityIdentifier=@"reference69.dock";[s.surface addSubview:s.dock];
         UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];glass.frame=s.dock.bounds;glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;glass.userInteractionEnabled=NO;[s.dock addSubview:glass];s.dock.clipsToBounds=YES;
         s.selection=[UIView new];s.selection.backgroundColor=[UIColor colorWithWhite:.25 alpha:1];s.selection.layer.cornerRadius=22;s.selection.userInteractionEnabled=NO;[s.dock addSubview:s.selection];
+        s.expandButton=[UIButton new];s.expandButton.tintColor=UIColor.whiteColor;s.expandButton.accessibilityIdentifier=@"reference69.expand";s.expandButton.accessibilityLabel=@"Expand tab bar";
+        RR69ExpandTarget *expandTarget=[RR69ExpandTarget new];expandTarget.owner=s;
+        [s.expandButton addTarget:expandTarget action:@selector(expand) forControlEvents:UIControlEventTouchUpInside];
+        objc_setAssociatedObject(s.expandButton,@selector(expand),expandTarget,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        RR69Observer *expandObserver=[RR69Observer new];expandObserver.owner=s;[s.expandButton addGestureRecognizer:expandObserver];[s.dock addSubview:s.expandButton];
         s.tabs=[NSMutableArray new];NSArray *icons=@[@"house",@"play.rectangle",@"paperplane",@"magnifyingglass",@"person.crop.circle"],*labels=@[@"Home",@"For You",@"Inbox",@"Search",@"Profile"];
         for(NSUInteger i=0;i<5;i++)[s.tabs addObject:RR69Make(s.dock,icons[i],labels[i],NO)];
         s.actions=[NSMutableArray new];icons=@[@"heart",@"bubble.right",@"arrow.2.squarepath",@"paperplane",@"line.2.horizontal",@"music.note"];
@@ -218,7 +287,8 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     BOOL feed=s.rail!=nil;
     CGFloat W=host.bounds.size.width,H=host.bounds.size.height;
     CGFloat height=60;
-    s.dock.transform=CGAffineTransformIdentity;s.dock.frame=CGRectMake(22,H-82,W-44,height);CGFloat slot=s.dock.bounds.size.width/5;
+    RR69ScrollMode mode=RR69Mode();if(mode!=s.scrollMode){s.scrollMode=mode;s.minimized=NO;s.collapsed=NO;++s.scrollGeneration;}
+    s.dock.transform=CGAffineTransformIdentity;s.expandedFrame=CGRectMake(22,H-82,W-44,height);s.dock.frame=s.expandedFrame;CGFloat slot=s.dock.bounds.size.width/5;
     for(NSUInteger i=0;i<5;i++)s.tabs[i].frame=CGRectMake(slot*i,0,slot,height);
     RR69Bind(s.tabs[0],native[0],NO);RR69Bind(s.tabs[1],native[0],NO);RR69Bind(s.tabs[2],native[3],NO);RR69Bind(s.tabs[3],s.search.window?s.search:nil,NO);RR69Bind(s.tabs[4],native[4],NO);
     // Search may be absent on a non-feed tab. Keep the last attached native search control.
@@ -237,6 +307,7 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     if([native[3] isKindOfClass:UIControl.class]&&[(UIControl *)native[3] isSelected])active=2;
     if([native[4] isKindOfClass:UIControl.class]&&[(UIControl *)native[4] isSelected])active=4;
     UITabBar *fake=JK59FakeBar(bar);if(fake.items.count==4&&fake.selectedItem){NSUInteger idx=[fake.items indexOfObjectIdenticalTo:fake.selectedItem];if(idx==2)active=2;if(idx==3)active=4;}
+    s.activeTab=active;
     CGFloat selectedHeight=height*.63;s.selection.layer.cornerRadius=selectedHeight/2;
     s.selection.frame=CGRectMake(slot*active-4,(height-selectedHeight)/2,slot+8,selectedHeight);
     s.tabs[2].dot.hidden=!RR69Badge(native[3],0);s.tabs[4].dot.hidden=!RR69Badge(native[4],0);
@@ -290,6 +361,7 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     // controls remain reachable through the passthrough surface.
     if(s.menuPanel.hidden)RR69Hide(s,d[@"save"]);else for(RR69Button *row in @[s.menuSave,s.menuMore])if(row.native){RR69Move(s,row.native,[row convertRect:row.bounds toView:s.surface],s.surface);RR69Paint(s,row.native,0);}
     if(!feed)s.menuPanel.hidden=YES;
-    s.dock.transform=s.collapsed?CGAffineTransformMakeScale(.84,.84):CGAffineTransformIdentity;
+    if(!feed)s.minimized=NO;
+    RR69DockLayout(s);
     RR69Hide(s,d[@"title"]);
 }

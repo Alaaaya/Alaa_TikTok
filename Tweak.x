@@ -1278,12 +1278,13 @@ static void TT122Recover(void);
 - (void)didMoveToWindow { if(!RC67HookAllowed(@"UITableViewCell"))return %orig; %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
 %end
 // Inherited callbacks cover photo/ad variants without guessing their private names.
-static void RR69Scroll(UIWindow *w);
+static void RR69Scroll(UIScrollView *scroll,CGPoint previous);
 %hook UIScrollView
 - (void)didMoveToWindow { if(!RC67HookAllowed(@"UIScrollView"))return %orig; %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
 - (void)setContentOffset:(CGPoint)offset { if(!RC67HookAllowed(@"UIScrollView"))return %orig;
+    CGPoint previous=self.contentOffset;
     %orig;
-    if((self.dragging||self.decelerating)&&TTGFeedRoot((id)self))RR69Scroll(self.window);
+    if((self.dragging||self.decelerating)&&TTGFeedRoot((id)self))RR69Scroll(self,previous);
     if (!self.dragging && !self.decelerating && TTGFeedRoot((id)self)) [[TTGFeedWatchdog shared] addRoot:(id)self];
 }
 %end

@@ -32,6 +32,7 @@ jobs:
           python3 tests/check65.py
           python3 tests/check66.py
           python3 tests/check67.py
+          python3 tests/check_reference69_scroll.py
       - name: Tools
         run: |
           # The runner image can link OpenSSL 1.1 into the OpenSSL 3 prefix.
