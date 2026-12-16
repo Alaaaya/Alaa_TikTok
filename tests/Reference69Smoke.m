@@ -255,8 +255,13 @@ static void ScrollTest(UIWindow *window,NSArray *tabs,void (*apply)(UIWindow *))
         apply(self.window);Shot(self.window,@"69-reference-restored-reapplied");
         // Artwork disappearing on reuse must restore a real music glyph.
         UIImageView *nativeArt=(id)music.subviews.firstObject;nativeArt.image=nil;apply(self.window);UIButton *musicProxy=(id)Find(Find(self.window,@"reference69.surface"),@"Music");Assert(musicProxy.currentImage!=nil,@"69 music fallback restored after artwork disappears");
-        [search removeFromSuperview];apply(self.window);UIButton *searchProxy=(id)Find(Find(self.window,@"reference69.surface"),@"Search");[searchProxy sendActionsForControlEvents:UIControlEventTouchUpInside];restore(self.window);
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.6*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(!Find(self.window,@"reference69.surface"),@"69 delayed Search cannot recreate restored overlay");NSLog(@"PASS Reference69 production layout, native routing, reuse and restoration");fflush(stdout);exit(0);});
+        [search removeFromSuperview];apply(self.window);UIButton *searchProxy=(id)Find(Find(self.window,@"reference69.surface"),@"Search");[searchProxy sendActionsForControlEvents:UIControlEventTouchUpInside];
+        // Real disable changes the desired style before releasing the renderer.
+        // A bare restore while style 1 remains enabled is intentionally reapplied
+        // by the production lifecycle timer, unrelated to the Search callback.
+        [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"tt.interface.style"];
+        NSUInteger searchesBeforeDisable=[self.hits[@"search"] unsignedIntegerValue];restore(self.window);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.6*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(!Find(self.window,@"reference69.surface"),@"69 delayed Search cannot recreate restored overlay");Assert([self.hits[@"search"] unsignedIntegerValue]==searchesBeforeDisable,@"69 delayed Search cannot invoke native action after disable");NSLog(@"PASS Reference69 production layout, native routing, reuse and restoration");fflush(stdout);exit(0);});
     });return YES;
 }
 @end
