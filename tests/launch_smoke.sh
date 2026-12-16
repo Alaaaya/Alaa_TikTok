@@ -39,10 +39,23 @@ if ! python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"; then
   python3 tests/bounded_simctl.py 180 install "$UDID" "$APP"
 fi
 python3 - "$UDID" <<'PY'
-import subprocess,sys
-r=subprocess.run(['xcrun','simctl','launch','--console',sys.argv[1],'test.alaa.launch'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=90)
-print(r.stdout)
-open('settings-shots/production-launch.txt','w').write(r.stdout)
+import pathlib,subprocess,sys
+log=pathlib.Path('settings-shots/production-launch.txt')
+with log.open('w') as output:
+    try:
+        r=subprocess.run(['xcrun','simctl','launch','--console',sys.argv[1],'test.alaa.launch'],stdout=output,stderr=subprocess.STDOUT,text=True,timeout=90)
+    except subprocess.TimeoutExpired:
+        print(log.read_text(),flush=True)
+        with pathlib.Path('settings-shots/production-launch-diagnostics.txt').open('w') as diagnostic:
+            try:
+                pids=subprocess.check_output(['pgrep','-x','AlaaLaunchSmoke'],text=True,timeout=10).split()
+                for pid in pids:
+                    subprocess.run(['sample',pid,'3'],stdout=diagnostic,stderr=subprocess.STDOUT,timeout=20,check=False)
+            except (subprocess.SubprocessError,OSError) as error:
+                print(error,file=diagnostic)
+        print(pathlib.Path('settings-shots/production-launch-diagnostics.txt').read_text(),flush=True)
+        raise
+print(log.read_text())
 assert r.returncode==0,r.returncode
-assert 'PASS production dylib dlopen, native hooks, startup and repeated UIKit lifecycle' in r.stdout
+assert 'PASS production dylib dlopen, native hooks, startup and repeated UIKit lifecycle' in log.read_text()
 PY

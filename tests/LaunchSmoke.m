@@ -16,6 +16,7 @@
 @end
 @implementation LaunchDelegate
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
+    fprintf(stderr,"STAGE application didFinishLaunching entered\n");fflush(stderr);
     self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     UIViewController *root=[UIViewController new];self.window.rootViewController=root;
     [self.window makeKeyAndVisible];
@@ -39,6 +40,7 @@
         [bar setNeedsLayout];[bar layoutIfNeeded];[caption setNeedsLayout];[caption layoutIfNeeded];
         [view removeFromSuperview];
     }
+    fprintf(stderr,"STAGE repeated UIKit lifecycle completed\n");fflush(stderr);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{
         NSLog(@"PASS production dylib dlopen, native hooks, startup and repeated UIKit lifecycle");
         exit(0);
@@ -48,11 +50,14 @@
 @end
 int main(int argc,char **argv){
     @autoreleasepool{
+        fprintf(stderr,"STAGE executable main entered\n");fflush(stderr);
         [NSUserDefaults.standardUserDefaults setObject:@{@"kill_switches":@{@"all":@YES},@"version":@"bad"} forKey:@"alaa_tt_remote_config_v1"];
         NSString *path=[NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"LaunchTweak.dylib"];
+        fprintf(stderr,"STAGE production dlopen beginning\n");fflush(stderr);
         if(!dlopen(path.fileSystemRepresentation,RTLD_NOW|RTLD_GLOBAL)){
             fprintf(stderr,"FAIL dlopen %s\n",dlerror());return 1;
         }
+        fprintf(stderr,"STAGE production dlopen completed, UIApplicationMain beginning\n");fflush(stderr);
         return UIApplicationMain(argc,argv,nil,NSStringFromClass(LaunchDelegate.class));
     }
 }
