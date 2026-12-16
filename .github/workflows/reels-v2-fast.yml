@@ -1,0 +1,87 @@
+name: Reels v2 fast (arm64 macos-26)
+on:
+  push:
+    branches: [hark/reels-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: theos/theos
+          path: theos
+          submodules: recursive
+      - name: Select Xcode with the iOS 26 SDK (UIGlassEffect)
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun simctl list runtimes
+      - name: Source regression guards
+        run: |
+          python3 tests/check_phase_one.py
+          python3 tests/check_lifecycle.py
+          python3 tests/check_later_features.py
+          python3 tests/check_settings.py
+          python3 tests/check_packs.py
+          python3 tests/check_reactions.py
+          python3 tests/check61.py
+          python3 tests/check62.py
+          python3 tests/check63.py
+          python3 tests/check64.py
+          python3 tests/check65.py
+          python3 tests/check66.py
+          python3 tests/check67.py
+          python3 tests/check_reference69_scroll.py
+      - name: Tools
+        run: |
+          # The runner image can link OpenSSL 1.1 into the OpenSSL 3 prefix.
+          # Unlink the obsolete formula before Homebrew upgrades build tools.
+          brew unlink openssl@1.1 || true
+          # Some runner images retain an orphaned symlink after the keg is gone.
+          # Only unlink that exact legacy link, never an installed executable.
+          openssl_link="$(brew --prefix)/bin/openssl"
+          if [ -L "$openssl_link" ] && [ "$(readlink "$openssl_link")" = "$(brew --prefix)/opt/openssl@1.1/bin/openssl" ]; then
+            unlink "$openssl_link"
+          fi
+          missing=()
+          command -v ldid >/dev/null || missing+=(ldid)
+          command -v gmake >/dev/null || missing+=(make)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            HOMEBREW_NO_INSTALL_UPGRADE=1 brew install "${missing[@]}"
+          fi
+      - name: Build
+        env:
+          THEOS: ${{ github.workspace }}/theos
+        run: |
+          # Standalone dylib only: no Debian packaging or dpkg dependency.
+          gmake all FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          mkdir -p out
+          cp .theos/obj/Alaa_TikTok.dylib out/ || find .theos -name 'Alaa_TikTok.dylib' -exec cp {} out/ \;
+          xcrun lipo out/Alaa_TikTok.dylib -verify_arch arm64 arm64e
+          codesign --force --sign - out/Alaa_TikTok.dylib
+          codesign --verify --verbose out/Alaa_TikTok.dylib
+          shasum -a 256 out/Alaa_TikTok.dylib | tee out/SHA256.txt
+          (nm -um out/Alaa_TikTok.dylib | grep -i "UIGlassEffect" || echo "no UIGlassEffect class reference") | tee out/GLASS.txt
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Alaa_TikTok
+          path: out/
+      - name: Reels v2 native routing, scroll modes and before/after screenshots
+        run: bash tests/reelsv2_shots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reelsv2-shots
+          path: settings-shots/reelsv2/
