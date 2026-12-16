@@ -52,6 +52,9 @@ static BOOL RR69Invoke(UIView *v) {
 @property(nonatomic,strong) NSMapTable<UIView *,NSDictionary *> *moves;
 @property(nonatomic,strong) NSMapTable<UIView *,UIGestureRecognizer *> *observers;
 @property(nonatomic) NSUInteger tracking;
+@property(nonatomic) NSUInteger scrollGeneration;
+@property(nonatomic) BOOL collapsed;
+@property(nonatomic,copy) void (^afterTouch)(void);
 @property(nonatomic,weak) UIView *menuSource,*saveSource;
 @property(nonatomic,weak) UIView *bar,*rail,*search;
 @property(nonatomic,strong) UIImageView *music;
@@ -60,22 +63,24 @@ static BOOL RR69Invoke(UIView *v) {
 @interface RR69Observer:UIGestureRecognizer<UIGestureRecognizerDelegate>
 @property(nonatomic,weak) RR69State *owner;
 @property(nonatomic) BOOL observing;
+@property(nonatomic,strong) NSMutableSet *outstanding;
 @end
 @implementation RR69Observer
-- (instancetype)init {if((self=[super initWithTarget:nil action:nil])){self.delegate=self;self.cancelsTouchesInView=NO;self.delaysTouchesBegan=NO;self.delaysTouchesEnded=NO;}return self;}
+- (instancetype)init {if((self=[super initWithTarget:nil action:nil])){self.outstanding=[NSMutableSet new];self.delegate=self;self.cancelsTouchesInView=NO;self.delaysTouchesBegan=NO;self.delaysTouchesEnded=NO;}return self;}
 - (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)other{return NO;}
 - (BOOL)canBePreventedByGestureRecognizer:(UIGestureRecognizer *)other{return NO;}
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other{return YES;}
-- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {if(!self.observing){self.owner.tracking++;self.observing=YES;}self.state=UIGestureRecognizerStateBegan;}
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self.outstanding unionSet:touches];if(!self.observing){self.owner.tracking++;self.observing=YES;self.state=UIGestureRecognizerStateBegan;}}
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {self.state=UIGestureRecognizerStateChanged;}
-- (void)finish {if(self.observing&&self.owner.tracking)self.owner.tracking--;if(self.observing&&(self.view==self.owner.menuSave.native||self.view==self.owner.menuMore.native))self.owner.menuPanel.hidden=YES;self.observing=NO;}
-- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self finish];self.state=UIGestureRecognizerStateEnded;}
-- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self finish];self.state=UIGestureRecognizerStateCancelled;}
+- (void)finish {if(self.observing&&self.owner.tracking)self.owner.tracking--;if(self.observing&&(self.view==self.owner.menuSave.native||self.view==self.owner.menuMore.native))self.owner.menuPanel.hidden=YES;self.observing=NO;[self.outstanding removeAllObjects];if(!self.owner.tracking){[self.owner.bar setNeedsLayout];void (^pending)(void)=self.owner.afterTouch;self.owner.afterTouch=nil;if(pending){__weak RR69State *weakOwner=self.owner;dispatch_async(dispatch_get_main_queue(),^{RR69State *owner=weakOwner;if(owner.tracking)owner.afterTouch=pending;else pending();});}}}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self.outstanding minusSet:touches];if(!self.outstanding.count){[self finish];self.state=UIGestureRecognizerStateEnded;}}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self.outstanding minusSet:touches];if(!self.outstanding.count){[self finish];self.state=UIGestureRecognizerStateCancelled;}}
 - (void)reset {[self finish];[super reset];}
 @end
 static void RR69Move(RR69State *s,UIView *native,CGRect target,UIView *coordinates){
     if(!native.superview)return;
-    if(![s.moves objectForKey:native])[s.moves setObject:@{@"tx":[NSValue valueWithCGAffineTransform:native.transform],@"bg":native.backgroundColor?:(id)NSNull.null} forKey:native];
+    RR69Observer *active=(id)[s.observers objectForKey:native];if(active.observing)return;
+    if(![s.moves objectForKey:native])[s.moves setObject:@{@"tx":[NSValue valueWithCGAffineTransform:native.transform],@"bounds":[NSValue valueWithCGRect:native.bounds],@"center":[NSValue valueWithCGPoint:native.center],@"bg":native.backgroundColor?:(id)NSNull.null} forKey:native];
     NSDictionary *record=[s.moves objectForKey:native];native.transform=[record[@"tx"] CGAffineTransformValue];
     CGPoint center=[coordinates convertPoint:CGPointMake(CGRectGetMidX(target),CGRectGetMidY(target)) toView:native.superview];
     CGPoint old=native.center;CGRect local=[coordinates convertRect:target toView:native.superview];
@@ -88,6 +93,8 @@ static UIView *RR69Hit(RR69Surface *surface,UIView *candidate,CGPoint p,UIEvent 
     if([v isKindOfClass:RR69Button.class]){
         RR69Button *b=(id)v;
         if(b.nativeTouch&&b.native.window){
+            RR69Observer *active=(id)[surface.owner.observers objectForKey:b.native];
+            if(active.observing){CGPoint local=[surface convertPoint:p toView:b.native];if([b.native pointInside:local withEvent:event])return [b.native hitTest:local withEvent:event]?:b.native;return surface;}
             CGRect target=[b convertRect:b.bounds toView:surface];RR69Move(surface.owner,b.native,target,surface);
             UIView *hit=[b.native hitTest:[surface convertPoint:p toView:b.native] withEvent:event];
             if(hit)return hit;
@@ -99,10 +106,20 @@ static BOOL RR69Tracking(UIWindow *w);
 static const void *RR69Key=&RR69Key;
 static BOOL RR69Tracking(UIWindow *w){return ((RR69State *)objc_getAssociatedObject(w,RR69Key)).tracking>0;}
 static void RR69Release(RR69State *s) {
-    for(UIView *v in s.moves.keyEnumerator.allObjects){NSDictionary *r=[s.moves objectForKey:v];v.transform=[r[@"tx"] CGAffineTransformValue];v.backgroundColor=r[@"bg"]==NSNull.null?nil:r[@"bg"];}
+    for(UIView *v in s.moves.keyEnumerator.allObjects){NSDictionary *r=[s.moves objectForKey:v];v.transform=CGAffineTransformIdentity;v.bounds=[r[@"bounds"] CGRectValue];v.center=[r[@"center"] CGPointValue];v.transform=[r[@"tx"] CGAffineTransformValue];v.backgroundColor=r[@"bg"]==NSNull.null?nil:r[@"bg"];}
     [s.moves removeAllObjects];
     for(UIView *v in s.hidden.keyEnumerator.allObjects)v.alpha=[[s.hidden objectForKey:v] doubleValue];
     [s.hidden removeAllObjects];
+}
+static void RR69Scroll(UIWindow *w){
+    RR69State *s=objc_getAssociatedObject(w,RR69Key);if(!s||s.tracking)return;
+    s.collapsed=YES;NSUInteger generation=++s.scrollGeneration;
+    [UIView animateWithDuration:.16 animations:^{s.dock.transform=CGAffineTransformMakeScale(.84,.84);}];
+    __weak RR69State *weak=s;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        RR69State *state=weak;if(!state||state.scrollGeneration!=generation)return;state.collapsed=NO;
+        if(!state.tracking)[UIView animateWithDuration:.2 animations:^{state.dock.transform=CGAffineTransformIdentity;}];
+    });
 }
 static void RR69Hide(RR69State *s,UIView *v){if(!v)return;if(![s.hidden objectForKey:v])[s.hidden setObject:@(v.alpha) forKey:v];v.alpha=0;}
 static void RR69Paint(RR69State *s,UIView *v,NSUInteger depth){
@@ -166,7 +183,7 @@ static UIImage *RR69MusicImage(UIView *v,NSUInteger depth){
 }
 __attribute__((visibility("default"))) void TTReference69Restore(UIWindow *w){
     RR69State *s=objc_getAssociatedObject(w,RR69Key);if(!s)return;
-    RR69Release(s);for(UIView *source in s.observers.keyEnumerator.allObjects)[source removeGestureRecognizer:[s.observers objectForKey:source]];[s.observers removeAllObjects];[s.surface removeFromSuperview];objc_setAssociatedObject(w,RR69Key,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    s.afterTouch=nil;RR69Release(s);for(UIView *source in s.observers.keyEnumerator.allObjects)[source removeGestureRecognizer:[s.observers objectForKey:source]];[s.observers removeAllObjects];[s.surface removeFromSuperview];objc_setAssociatedObject(w,RR69Key,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     if(!NSThread.isMainThread||!w||w.hidden||w.bounds.size.width<200)return;
@@ -181,6 +198,7 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     if(!s){
         s=[RR69State new];s.hidden=[NSMapTable weakToStrongObjectsMapTable];s.moves=[NSMapTable weakToStrongObjectsMapTable];s.observers=[NSMapTable weakToStrongObjectsMapTable];s.surface=[RR69Surface new];s.surface.owner=s;s.surface.accessibilityIdentifier=@"reference69.surface";s.surface.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
         s.dock=[UIView new];s.dock.backgroundColor=[UIColor colorWithWhite:.055 alpha:.96];s.dock.layer.cornerRadius=30;s.dock.accessibilityIdentifier=@"reference69.dock";[s.surface addSubview:s.dock];
+        UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];glass.frame=s.dock.bounds;glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;glass.userInteractionEnabled=NO;[s.dock addSubview:glass];s.dock.clipsToBounds=YES;
         s.selection=[UIView new];s.selection.backgroundColor=[UIColor colorWithWhite:.25 alpha:1];s.selection.layer.cornerRadius=22;s.selection.userInteractionEnabled=NO;[s.dock addSubview:s.selection];
         s.tabs=[NSMutableArray new];NSArray *icons=@[@"house",@"play.rectangle",@"paperplane",@"magnifyingglass",@"person.crop.circle"],*labels=@[@"Home",@"For You",@"Inbox",@"Search",@"Profile"];
         for(NSUInteger i=0;i<5;i++)[s.tabs addObject:RR69Make(s.dock,icons[i],labels[i],NO)];
@@ -190,7 +208,7 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
         s.music=[UIImageView new];s.music.contentMode=UIViewContentModeScaleAspectFill;s.music.clipsToBounds=YES;s.music.layer.cornerRadius=5;s.music.userInteractionEnabled=NO;[s.actions[5] addSubview:s.music];
         s.top=[NSMutableArray new];[s.top addObject:RR69Make(s.surface,@"plus",@"Create",NO)];
         [s.top addObject:RR69Make(s.surface,@"",@"Reels header",NO)];[s.top addObject:RR69Make(s.surface,@"",@"Friends",NO)];
-        [s.top[1] setTitle:@"Reels" forState:UIControlStateNormal];[s.top[2] setTitle:@"Friends" forState:UIControlStateNormal];
+        [s.top[1] setTitle:@"For you ▾ |" forState:UIControlStateNormal];[s.top[2] setTitle:@"Friends" forState:UIControlStateNormal];
         s.top[1].titleLabel.font=[UIFont systemFontOfSize:22 weight:UIFontWeightBold];s.top[2].titleLabel.font=[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
         objc_setAssociatedObject(w,RR69Key,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -199,8 +217,8 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     // Do not cover pushed screens or a different tab's own content with feed actions.
     BOOL feed=s.rail!=nil;
     CGFloat W=host.bounds.size.width,H=host.bounds.size.height;
-    CGFloat bottom=MAX(8,H*.025),height=MIN(62,MAX(52,H*.062));
-    s.dock.frame=CGRectMake(W*.075,H-bottom-height,W*.85,height);CGFloat slot=s.dock.bounds.size.width/5;
+    CGFloat height=60;
+    s.dock.transform=CGAffineTransformIdentity;s.dock.frame=CGRectMake(22,H-82,W-44,height);CGFloat slot=s.dock.bounds.size.width/5;
     for(NSUInteger i=0;i<5;i++)s.tabs[i].frame=CGRectMake(slot*i,0,slot,height);
     RR69Bind(s.tabs[0],native[0],NO);RR69Bind(s.tabs[1],native[0],NO);RR69Bind(s.tabs[2],native[3],NO);RR69Bind(s.tabs[3],s.search.window?s.search:nil,NO);RR69Bind(s.tabs[4],native[4],NO);
     // Search may be absent on a non-feed tab. Keep the last attached native search control.
@@ -210,7 +228,7 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
         // Native search belongs to the feed header. Return there first when
         // another tab has unloaded it, then use that header's native action.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-            UIWindow *window=weakWindow;RR69State *state=objc_getAssociatedObject(window,RR69Key);if(!state||state!=generation||JKStyle()!=1||!TTGEnabled())return;RR69Release(state);
+            UIWindow *window=weakWindow;RR69State *state=objc_getAssociatedObject(window,RR69Key);if(!state||state!=generation||JKStyle()!=1||!TTGEnabled())return;if(state.tracking){state.afterTouch=^{RR69State *current=objc_getAssociatedObject(weakWindow,RR69Key);if(current==generation&&JKStyle()==1&&TTGEnabled()){RR69Release(current);NSMutableDictionary *retry=[NSMutableDictionary new];NSUInteger n=2500;RR69Find(weakWindow,retry,0,&n);RR69Invoke(retry[@"search"]);TTReference69Apply(weakWindow);}};return;}RR69Release(state);
             NSMutableDictionary *found=[NSMutableDictionary new];NSUInteger remaining=2500;RR69Find(window,found,0,&remaining);
             RR69Invoke(found[@"search"]);TTReference69Apply(window);
         });
@@ -224,10 +242,10 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     s.tabs[2].dot.hidden=!RR69Badge(native[3],0);s.tabs[4].dot.hidden=!RR69Badge(native[4],0);
     UIView *share=d[@"share"];
     NSArray *bindings=@[d[@"like"]?:NSNull.null,d[@"comment"]?:NSNull.null,share?:NSNull.null,share?:NSNull.null,(d[@"more"]?:share)?:NSNull.null,d[@"music"]?:NSNull.null];
-    CGFloat centers[]={.493,.570,.652,.730,.806,.855};
+    CGFloat centers[]={454./932,526./932,598./932,670./932,742./932,795./932};
     for(NSUInteger i=0;i<6;i++){
         RR69Button *b=s.actions[i];UIView *v=bindings[i]==NSNull.null?nil:bindings[i];RR69Bind(b,v,i<4);
-        b.hidden=!feed||!v;b.frame=CGRectMake(W-55,H*centers[i]-14,48,i<4?54:44);
+        b.hidden=!feed||!v;b.frame=CGRectMake(W-45,H*centers[i]-14,36,i<4?54:44);
     }
     BOOL liked=[d[@"like"] isKindOfClass:UIControl.class]&&[(UIControl *)d[@"like"] isSelected];
     [s.actions[0] setImage:[UIImage systemImageNamed:liked?@"heart.fill":@"heart" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28 weight:UIImageSymbolWeightRegular]] forState:UIControlStateNormal];
@@ -250,10 +268,10 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
         for(RR69Button *row in @[state.menuSave,state.menuMore])if(row.native){RR69Move(state,row.native,[row convertRect:row.bounds toView:state.surface],state.surface);RR69Paint(state,row.native,0);}
         [state.surface bringSubviewToFront:state.menuPanel];
     }};
-    s.music.image=RR69MusicImage(d[@"music"],0);s.music.frame=CGRectMake(9,0,30,30);s.music.hidden=s.music.image==nil;
+    s.music.image=RR69MusicImage(d[@"music"],0);s.music.frame=CGRectMake(3,0,30,30);s.music.hidden=s.music.image==nil;
     [s.actions[5] setImage:s.music.image?nil:[UIImage systemImageNamed:@"music.note"] forState:UIControlStateNormal];
     CGFloat top=w.safeAreaInsets.top+8;
-    s.top[0].frame=CGRectMake(12,top,44,44);s.top[1].frame=CGRectMake(W/2-85,top,84,44);s.top[2].frame=CGRectMake(W/2+5,top,90,44);
+    s.top[0].frame=CGRectMake(12,top,44,44);s.top[1].frame=CGRectMake(W/2-102,top,130,44);s.top[2].frame=CGRectMake(W/2+30,top,90,44);
     RR69Bind(s.top[0],native[2],NO);RR69Bind(s.top[1],native[0],NO);RR69Bind(s.top[2],native[1],NO);
     for(RR69Button *b in s.top)b.hidden=!feed;
     // Keep original controls and their recognizers in their original ancestry.
@@ -272,5 +290,6 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     // controls remain reachable through the passthrough surface.
     if(s.menuPanel.hidden)RR69Hide(s,d[@"save"]);else for(RR69Button *row in @[s.menuSave,s.menuMore])if(row.native){RR69Move(s,row.native,[row convertRect:row.bounds toView:s.surface],s.surface);RR69Paint(s,row.native,0);}
     if(!feed)s.menuPanel.hidden=YES;
+    s.dock.transform=s.collapsed?CGAffineTransformMakeScale(.84,.84):CGAffineTransformIdentity;
     RR69Hide(s,d[@"title"]);
 }

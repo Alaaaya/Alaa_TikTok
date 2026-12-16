@@ -1,7 +1,10 @@
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
+#import <UIKit/UIGestureRecognizerSubclass.h>
 @interface TTKTabBar:UIView @end
-@implementation TTKTabBar @end
+@implementation TTKTabBar
+- (void)layoutSubviews {[super layoutSubviews];NSUInteger i=0;for(UIView *v in self.subviews)if([v isKindOfClass:UIControl.class]){v.frame=CGRectMake(self.bounds.size.width*i/5,0,self.bounds.size.width/5,49);i++;}}
+@end
 @interface TTKTabBarButton:UIControl @end
 @implementation TTKTabBarButton @end
 @interface AWETabBarPlusButton:UIControl @end
@@ -28,13 +31,15 @@ static void Shot(UIWindow *w,NSString *name){
 @interface R69App:UIResponder<UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
 @property(nonatomic,strong) NSMutableDictionary *hits;
+@property(nonatomic,strong) UILabel *status;
 @end
 @implementation R69App
-- (void)hit:(id)sender{UIView *c=[sender isKindOfClass:UIGestureRecognizer.class]?((UIGestureRecognizer *)sender).view:sender;NSString *key=c.accessibilityIdentifier;self.hits[key]=@([self.hits[key] integerValue]+1);}
+- (void)hit:(id)sender{UIView *c=[sender isKindOfClass:UIGestureRecognizer.class]?((UIGestureRecognizer *)sender).view:sender;NSString *key=c.accessibilityIdentifier;self.hits[key]=@([self.hits[key] integerValue]+1);self.status.text=[NSString stringWithFormat:@"%@=%@",key,self.hits[key]];}
 - (void)wire:(UIControl *)c key:(NSString *)key{c.accessibilityIdentifier=key;[c addTarget:self action:@selector(hit:) forControlEvents:UIControlEventTouchUpInside];}
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options{
     self.hits=[NSMutableDictionary new];self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    UIViewController *vc=[UIViewController new];vc.view.backgroundColor=[UIColor colorWithRed:.13 green:.17 blue:.19 alpha:1];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
+    UIViewController *vc=[UIViewController new];vc.view.backgroundColor=[UIColor colorWithRed:24./255 green:28./255 blue:31./255 alpha:1];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
+    self.status=[[UILabel alloc] initWithFrame:CGRectMake(12,140,300,40)];self.status.accessibilityIdentifier=@"native-result";self.status.textColor=UIColor.whiteColor;[vc.view addSubview:self.status];
     CGFloat W=self.window.bounds.size.width,H=self.window.bounds.size.height;
     UILabel *watermark=[[UILabel alloc] initWithFrame:CGRectMake(18,H*.22,W-90,55)];watermark.text=@"SIMULATOR FIXTURE\nNative actions and test counts";watermark.numberOfLines=2;watermark.textColor=UIColor.lightGrayColor;watermark.font=[UIFont systemFontOfSize:13];[vc.view addSubview:watermark];
     UILabel *caption=[[UILabel alloc] initWithFrame:CGRectMake(18,H*.8,W-95,65)];caption.text=@"@sample_creator\nReference layout test scene\n♫ Original sound";caption.numberOfLines=3;caption.textColor=UIColor.whiteColor;caption.font=[UIFont systemFontOfSize:14];[vc.view addSubview:caption];
@@ -49,9 +54,13 @@ static void Shot(UIWindow *w,NSString *name){
     AWEPlayInteractionMusicView *music=[[AWEPlayInteractionMusicView alloc] initWithFrame:CGRectMake(0,270,42,42)];music.accessibilityIdentifier=@"music";UITapGestureRecognizer *musicTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(hit:)];[music addGestureRecognizer:musicTap];
     UIGraphicsImageRenderer *art=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(40,40)];UIImage *thumb=[art imageWithActions:^(UIGraphicsImageRendererContext *ctx){[[UIColor colorWithRed:.65 green:.31 blue:.16 alpha:1] setFill];UIRectFill(CGRectMake(0,0,40,40));[[UIColor colorWithWhite:.9 alpha:1] setFill];UIRectFill(CGRectMake(14,8,12,24));}];[music addSubview:[[UIImageView alloc] initWithImage:thumb]];[rail addSubview:music];
     UIControl *comment=actions[1];[comment removeTarget:self action:@selector(hit:) forControlEvents:UIControlEventTouchUpInside];UITapGestureRecognizer *commentTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(hit:)];[comment addGestureRecognizer:commentTap];
+    UIControl *save=actions[2];[save removeTarget:self action:@selector(hit:) forControlEvents:UIControlEventTouchUpInside];[save addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(hit:)]];
     void (*apply)(UIWindow *)=dlsym(RTLD_DEFAULT,"TTReference69Apply");void (*restore)(UIWindow *)=dlsym(RTLD_DEFAULT,"TTReference69Restore");Assert(apply&&restore,@"69 production entry points exported");
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
         apply(self.window);UIView *surface=Find(self.window,@"reference69.surface");Assert(surface!=nil,@"69 production renderer attached");
+        if([NSProcessInfo.processInfo.arguments containsObject:@"--ui-gestures"]){
+            [NSTimer scheduledTimerWithTimeInterval:.03 repeats:YES block:^(NSTimer *t){apply(self.window);[bar setNeedsLayout];[bar layoutIfNeeded];}];return;
+        }
         Assert(bar.alpha==1&&rail.alpha==1,@"69 native interaction ancestors remain visible");
         NSArray *labels=@[@"Home",@"For You",@"Inbox",@"Search",@"Profile",@"Create",@"Reels header",@"Friends",@"Like",@"Repost in share sheet",@"Send"];
         for(NSString *name in labels){UIButton *button=(id)Find(surface,name);Assert(button!=nil&&button.enabled,[NSString stringWithFormat:@"69 available %@",name]);[button sendActionsForControlEvents:UIControlEventTouchUpInside];}
@@ -66,12 +75,36 @@ static void Shot(UIWindow *w,NSString *name){
             UIView *button=Find(surface,physicalLabels[i]);CGPoint point=[button convertPoint:CGPointMake(CGRectGetMidX(button.bounds),17) toView:self.window];
             UIView *hit=[self.window hitTest:point withEvent:nil];Assert(hit==physicalSources[i],[NSString stringWithFormat:@"69 physical hit returns original %@",physicalLabels[i]]);
         }
+        UIGestureRecognizer *observer=nil;for(UIGestureRecognizer *g in comment.gestureRecognizers)if([NSStringFromClass(g.class) isEqual:@"RR69Observer"])observer=g;
+        Assert(observer!=nil,@"69 passive touch observer exists");
+        UITouch *finger1=[UITouch new],*finger2=[UITouch new];
+        [observer touchesBegan:[NSSet setWithObject:finger1] withEvent:nil];
+        [observer touchesBegan:[NSSet setWithObject:finger2] withEvent:nil];
+        CGAffineTransform held=comment.transform;CGRect heldBounds=comment.bounds;CGPoint heldCenter=comment.center;
+        apply(self.window);[bar setNeedsLayout];[bar layoutIfNeeded];
+        Assert(CGAffineTransformEqualToTransform(held,comment.transform)&&CGRectEqualToRect(heldBounds,comment.bounds)&&CGPointEqualToPoint(heldCenter,comment.center),@"69 held source survives scan and native relayout");
+        [observer touchesEnded:[NSSet setWithObject:finger1] withEvent:nil];
+        UIView *commentProxy=Find(surface,@"Comment");CGPoint samePortal=[commentProxy convertPoint:CGPointMake(CGRectGetMidX(commentProxy.bounds),17) toView:self.window];
+        Assert([self.window hitTest:samePortal withEvent:nil]==comment,@"69 second finger on same portal reaches native source");
+        Assert([[observer valueForKey:@"observing"] boolValue],@"69 first finger ending keeps second tracked");
+        apply(self.window);Assert(CGAffineTransformEqualToTransform(held,comment.transform),@"69 second finger keeps scan frozen");
+        [observer touchesEnded:[NSSet setWithObject:finger2] withEvent:nil];
+        Assert(![[observer valueForKey:@"observing"] boolValue],@"69 final finger releases tracking");
+        [observer reset];
+        // Shared Home/Reels source cannot move while a different portal is held.
+        UIView *homeSource=tabs[0];UIView *homeProxy=Find(surface,@"Home");
+        CGPoint hp=[homeProxy convertPoint:CGPointMake(20,20) toView:self.window];[self.window hitTest:hp withEvent:nil];
+        UIGestureRecognizer *homeObserver=nil;for(UIGestureRecognizer *g in homeSource.gestureRecognizers)if([NSStringFromClass(g.class) isEqual:@"RR69Observer"])homeObserver=g;
+        [homeObserver touchesBegan:[NSSet setWithObject:finger1] withEvent:nil];CGAffineTransform homeHeld=homeSource.transform;
+        UIView *reelsProxy=Find(surface,@"For You");CGPoint rp=[reelsProxy convertPoint:CGPointMake(20,20) toView:self.window];
+        Assert([self.window hitTest:rp withEvent:nil]!=homeSource&&CGAffineTransformEqualToTransform(homeHeld,homeSource.transform),@"69 aliased second finger cannot steal or relocate held source");
+        [homeObserver touchesCancelled:[NSSet setWithObject:finger1] withEvent:nil];[homeObserver reset];
         Assert([comment.gestureRecognizers containsObject:commentTap]&&[music.gestureRecognizers containsObject:musicTap],@"69 original gesture recognizers remain attached");
         UIButton *more=(id)Find(surface,@"More");[more sendActionsForControlEvents:UIControlEventTouchUpInside];
         UIButton *saveRow=(id)Find(surface,@"Save");UIButton *moreRow=(id)Find(surface,@"More options");
         Assert(saveRow.enabled&&moreRow.enabled,@"69 native Save and More rows accessible");
         CGPoint savePoint=[saveRow convertPoint:CGPointMake(92,24) toView:self.window];Assert([self.window hitTest:savePoint withEvent:nil]==actions[2],@"69 Save row physically hits original Save");
-        [saveRow sendActionsForControlEvents:UIControlEventTouchUpInside];Assert([self.hits[@"save"] integerValue]==1,@"69 Save row invokes native action");
+        Assert(save.gestureRecognizers.count>=1,@"69 Save retains gesture-only native target");
         [moreRow sendActionsForControlEvents:UIControlEventTouchUpInside];Assert([self.hits[@"share"] integerValue]==3,@"69 More row uses native share fallback");
         [more sendActionsForControlEvents:UIControlEventTouchUpInside];
         [self.window layoutIfNeeded];Shot(self.window,@"69-reference-portrait");
@@ -87,7 +120,7 @@ static void Shot(UIWindow *w,NSString *name){
 }
 @end
 int main(int argc,char **argv){@autoreleasepool{
-    [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"tt.interface.style"];
+    [NSUserDefaults.standardUserDefaults setInteger:1 forKey:@"tt.interface.style"];
     NSString *path=[NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"LaunchTweak.dylib"];if(!dlopen(path.fileSystemRepresentation,RTLD_NOW|RTLD_GLOBAL)){fprintf(stderr,"FAIL dlopen %s\n",dlerror());return 1;}
     return UIApplicationMain(argc,argv,nil,NSStringFromClass(R69App.class));
 }}

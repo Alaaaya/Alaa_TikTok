@@ -6,7 +6,9 @@ for token in ['TTKTabBarButton','AWETabBarPlusButton','buttons.count!=5','AG66Re
  assert token in s,token
 for bad in ['addTarget:','sendActionsForControlEvents:','addGestureRecognizer:','setText:','setImage:','timerWithTimeInterval','CADisplayLink']:
  assert bad not in s,bad
-assert '%hook TTKTabBar\n- (void)layoutSubviews { AG66Restore((UIView *)self); %orig; AG66Apply((UIView *)self); }' in t
+assert 'if(RR69Tracking(w)){return;}' in t
+assert 'RR69Release(state); AG66Restore((UIView *)self); %orig;' in t
+assert 'TTReference69Apply(w);else AG66Apply((UIView *)self)' in t
 assert 'JK59Dock(v,al && !TTGEnabled())' in i
 assert 'TTKFakeTabBar' in t[t.index('- (void)ttg_applyGlass {'):][:900]
 assert 'AG66Apply(v)' in i

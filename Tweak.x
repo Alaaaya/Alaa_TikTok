@@ -1278,10 +1278,12 @@ static void TT122Recover(void);
 - (void)didMoveToWindow { if(!RC67HookAllowed(@"UITableViewCell"))return %orig; %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
 %end
 // Inherited callbacks cover photo/ad variants without guessing their private names.
+static void RR69Scroll(UIWindow *w);
 %hook UIScrollView
 - (void)didMoveToWindow { if(!RC67HookAllowed(@"UIScrollView"))return %orig; %orig; UIView *v = (id)self; if (v.window && TTGFeedRoot(v)) { [[TTGFeedWatchdog shared] addRoot:v]; TT122Recover(); } }
 - (void)setContentOffset:(CGPoint)offset { if(!RC67HookAllowed(@"UIScrollView"))return %orig;
     %orig;
+    if((self.dragging||self.decelerating)&&TTGFeedRoot((id)self))RR69Scroll(self.window);
     if (!self.dragging && !self.decelerating && TTGFeedRoot((id)self)) [[TTGFeedWatchdog shared] addRoot:(id)self];
 }
 %end
@@ -1294,7 +1296,7 @@ static char TTJokerTouchStart;
 #include "InterfaceStyle.inc"
 // Missing runtime classes are safely ignored by the Logos internal generator.
 %hook TTKTabBar
-- (void)layoutSubviews { if(!RC67HookAllowed(@"TTKTabBar"))return %orig; AG66Restore((UIView *)self); %orig; AG66Apply((UIView *)self); }
+- (void)layoutSubviews { if(!RC67HookAllowed(@"TTKTabBar"))return %orig; UIWindow *w=((UIView *)self).window; if(RR69Tracking(w)){return;} RR69State *state=objc_getAssociatedObject(w,RR69Key); RR69Release(state); AG66Restore((UIView *)self); %orig; if(state&&JKStyle()==1&&TTGEnabled())TTReference69Apply(w);else AG66Apply((UIView *)self); }
 %end
 // Restore before native relayout so reused feed cells own their fresh paint.
 %hook TTKFeedInteractionRootView

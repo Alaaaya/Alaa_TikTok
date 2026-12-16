@@ -43,6 +43,7 @@ prefix=prefix.replace('    // The device has both a fake UIKit bar and the real 
 prefix=prefix.replace('#include "RemoteConfig67.inc"\n','').replace('    RC67Material((UIVisualEffectView *)glass);\n','')
 prefix=prefix.replace('static BOOL PB(NSString *k, BOOL def) { NSDictionary *map=@{kPrefEnabled:@"glass_enabled",kPrefFloating:@"floating_capsule",kPrefLabels:@"hide_labels",@"alaa_tt_hide_caption_gradient":@"hide_caption_gradient"}; id v = map[k]?RC67Value(k,map[k]):[D() objectForKey:k]; return v ? [v boolValue] : def; }','static BOOL PB(NSString *k, BOOL def) { id v = [D() objectForKey:k]; return v ? [v boolValue] : def; }')
 prefix=prefix.replace('static NSInteger TTGStyle(void) { id local=RC67Local(kPrefStyle);if(local)return [local integerValue];NSString *style=RC67Read()[@"style"];return [style isEqual:@"dark"]?1:([style isEqual:@"light"]?2:0); }','static NSInteger TTGStyle(void) { return [D() integerForKey:kPrefStyle]; }')
+prefix=prefix.replace('static void RR69Scroll(UIWindow *w);\n','').replace('    if((self.dragging||self.decelerating)&&TTGFeedRoot((id)self))RR69Scroll(self.window);\n','')
 assert prefix.rstrip()==base[:base.index('// A custom, real-material sheet;')].rstrip()
 for key in ['download','eye','progress','standard','hd','highest','audio','copy']:
  assert ('tt122.'+key) in s and ('tt122.'+key) in p
