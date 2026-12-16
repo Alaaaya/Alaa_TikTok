@@ -945,6 +945,12 @@ static UIVisualEffect *TTJokerGlass(void) {
 @end
 
 static void Check(BOOL ok,NSString *message) {if(!ok){fprintf(stderr,"FAIL %s\n",message.UTF8String);fflush(stderr);exit(1);}}
+// Simulator color-picker service cold starts are asynchronous. Observe real UIKit
+// state with a finite deadline, never replace the controller or bypass assertions.
+static void JK61AwaitPresentation(UIViewController *vc,Class kind,NSUInteger remaining,dispatch_block_t ready){
+    if([vc.presentedViewController isKindOfClass:kind]||remaining==0){ready();return;}
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/4),dispatch_get_main_queue(),^{JK61AwaitPresentation(vc,kind,remaining-1,ready);});
+}
 static void ShotView(UIView *view,NSString *name) {
     [view setNeedsLayout];[view layoutIfNeeded];
     // afterScreenUpdates:YES pauses UIKit's outer window until the enclosing
@@ -1316,7 +1322,7 @@ static void AG66Fixture(UIWindow *window) {
             }
             JK61PresentationState(vc,@"before barPicker");
             [vc barPicker:nil];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
+            JK61AwaitPresentation(vc,UIColorPickerViewController.class,80, ^{
                 NSLog(@"61 presenter after picker %@ presented=%@ transition=%@ window=%@",vc,vc.presentedViewController,vc.transitionCoordinator,vc.view.window);
                 JK61PresentationState(vc,@"picker assertion");
                 Check([vc.presentedViewController isKindOfClass:UIColorPickerViewController.class],@"61 public native color picker presented");
