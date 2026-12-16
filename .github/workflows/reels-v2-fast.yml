@@ -1,4 +1,4 @@
-name: Reels v2 fast (arm64 macos-26)
+name: Reels v2 fast (Xcode 26 native simulator)
 on:
   push:
     branches: [hark/reels-v2, kat/scroll-fix]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +23,8 @@ jobs:
           ls -d /Applications/Xcode*.app || true
           X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
           if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
-          xcodebuild -version
+          xcodebuild -version | tee /tmp/reels-xcode-version
+          grep -q "^Xcode 26" /tmp/reels-xcode-version
           xcrun --sdk iphoneos --show-sdk-version
           xcrun simctl list runtimes
       - name: Source regression guards
