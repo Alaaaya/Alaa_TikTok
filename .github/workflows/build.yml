@@ -1,7 +1,7 @@
 name: Build Alaa_TikTok
 on:
   push:
-    branches: [glass-tabbar-dec3, main, tiktok-glass, insta57, fix57b, fix58, fix58-fixtures, fix59, fix60, fix61, fix62, fix63, fix64, feed-transitions65]
+    branches: [hark/reels-v2, glass-tabbar-dec3, main, tiktok-glass, insta57, fix57b, fix58, fix58-fixtures, fix59, fix60, fix61, fix62, fix63, fix64, feed-transitions65]
   workflow_dispatch:
 permissions:
   contents: read

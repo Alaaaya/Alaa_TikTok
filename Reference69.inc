@@ -533,6 +533,8 @@ static RR69State *RR69Create(UIWindow *w){
     RR69State *s=[RR69State new];
     s.masks=[NSMapTable weakToStrongObjectsMapTable];s.moves=[NSMapTable weakToStrongObjectsMapTable];s.narrowed=[NSMapTable weakToStrongObjectsMapTable];s.observers=[NSMapTable weakToStrongObjectsMapTable];
     s.surface=[RR69Surface new];s.surface.owner=s;s.surface.accessibilityIdentifier=@"reelsv2.surface";
+    // Dark trait: Liquid Glass renders its dark variant, like Instagram's dark bar, over bright video.
+    s.surface.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
     s.gradient=[RR69GradientView new];s.gradient.userInteractionEnabled=NO;s.gradient.alpha=.25;
     ((CAGradientLayer *)s.gradient.layer).colors=@[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,(id)UIColor.blackColor.CGColor];
     [s.surface addSubview:s.gradient];
