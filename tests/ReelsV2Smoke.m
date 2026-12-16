@@ -1,0 +1,295 @@
+// Reels v2 simulator fixture: native-like TikTok dummy views + the REAL tweak dylib
+// (Tweak.x compiled for the simulator). Used for assertions (--test) and for the
+// before/after screenshots (--state NAME). The "before" run loads the dylib built from
+// the base commit; the "after" run loads hark/reels-v2.
+// Arabic runs (-AppleLanguages (ar)) also mirror UIView frames of non-UIKit classes,
+// the way TikTok's RTL layer does on device.
+#import <UIKit/UIKit.h>
+#import <dlfcn.h>
+#import <objc/runtime.h>
+#import <objc/message.h>
+
+static BOOL gRTL;static NSString *gState=@"idle",*gTweak=@"after";static NSInteger gLabelsMode=0;
+static NSMutableArray<NSString *> *gTaps;
+static void Log(NSString *format,...){va_list a;va_start(a,format);NSString *t=[[NSString alloc] initWithFormat:format arguments:a];va_end(a);fprintf(stderr,"%s\n",t.UTF8String);fflush(stderr);}
+static int gFails=0;
+static void Check(BOOL ok,NSString *what){Log(@"%@ %@",ok?@"PASS":@"FAIL",what);if(!ok)gFails++;}
+static void Spin(NSTimeInterval t){[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:t]];}
+
+#pragma mark - Host-app RTL frame mirroring (TikTok-like)
+static IMP gSetFrame;
+static void RTLSetFrame(UIView *self,SEL _cmd,CGRect f){
+    if(gRTL&&self.superview){NSString *n=NSStringFromClass(self.class);
+        if(![n hasPrefix:@"UI"]&&![n hasPrefix:@"_"]&&![n hasPrefix:@"CA"]&&![n hasPrefix:@"Fixture"])f.origin.x=self.superview.bounds.size.width-f.origin.x-f.size.width;}
+    ((void(*)(id,SEL,CGRect))gSetFrame)(self,_cmd,f);
+}
+
+#pragma mark - Native-like TikTok classes (names match the real app)
+@interface FixtureRecorder:NSObject @end
+@implementation FixtureRecorder
+- (void)tap:(UIView *)sender{NSString *n=objc_getAssociatedObject(sender,"fixture.id");[gTaps addObject:n?:@"?"];}
+@end
+static FixtureRecorder *gRecorder;
+@interface AWEFeedSlidingScrollView:UIScrollView
+@property(nonatomic) BOOL fakeDragging;
+@end
+@implementation AWEFeedSlidingScrollView
+- (BOOL)isDragging{return self.fakeDragging;}
+@end
+@interface TTKTabBar:UIView @end
+@implementation TTKTabBar
+- (void)layoutSubviews{[super layoutSubviews];NSUInteger i=0;CGFloat W=self.bounds.size.width;
+    for(UIView *v in self.subviews){NSString *n=NSStringFromClass(v.class);
+        if([n isEqualToString:@"TTKTabBarButton"]||[n isEqualToString:@"AWETabBarPlusButton"]){v.frame=CGRectMake(W*i/5,0,W/5,49);i++;}
+        else if([v isKindOfClass:UITabBar.class])v.frame=CGRectMake(0,0,W,49);}}
+@end
+@interface TTKTabBarButton:UIControl @end
+@implementation TTKTabBarButton @end
+@interface AWETabBarPlusButton:UIControl @end
+@implementation AWETabBarPlusButton @end
+@interface TTKFakeTabBar:UITabBar @end
+@implementation TTKFakeTabBar @end
+@interface TTKSearchEntranceButton:UIControl @end
+@implementation TTKSearchEntranceButton @end
+@interface TTKFeedTabCornerItemView:UIView @end
+@implementation TTKFeedTabCornerItemView @end
+@interface TikTokFeedTabControl:UIView @end
+@implementation TikTokFeedTabControl @end
+@interface TTKFeedRightInteractionStackView:UIView @end
+@implementation TTKFeedRightInteractionStackView @end
+@interface AWEFeedVideoButton:UIControl
+@property(nonatomic,copy) NSString *imageNameString;
+@end
+@implementation AWEFeedVideoButton @end
+@interface AWEPlayInteractionMusicView:UIView @end
+@implementation AWEPlayInteractionMusicView @end
+@interface AWEPlayInteractionAuthorView:UIView @end
+@implementation AWEPlayInteractionAuthorView @end
+@interface TTPlayerView:UIView @end
+@implementation TTPlayerView @end
+
+static UIImage *Bundled(NSString *name){return [UIImage imageWithContentsOfFile:[NSBundle.mainBundle pathForResource:name ofType:nil]];}
+static UIImageView *Symbol(NSString *name,CGFloat size){UIImageView *v=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightSemibold]]];v.tintColor=UIColor.whiteColor;v.contentMode=UIViewContentModeCenter;return v;}
+static UILabel *Label(NSString *text,CGFloat size,UIFontWeight w){UILabel *l=[UILabel new];l.text=text;l.textColor=UIColor.whiteColor;l.font=[UIFont systemFontOfSize:size weight:w];l.textAlignment=NSTextAlignmentCenter;return l;}
+
+static NSArray *TabTitles(void){
+    if(gLabelsMode==1)return @[@"T-a",@"T-b",@"T-c",@"T-d"]; // no known keyword: forces the fake-bar title path
+    return gRTL?@[@"الرئيسية",@"الأصدقاء",@"البريد الوارد",@"الملف الشخصي"]:@[@"Home",@"Friends",@"Inbox",@"Profile"];
+}
+static UIView *gBar,*gFeedCells[3];static AWEFeedSlidingScrollView *gFeed;static TTKFakeTabBar *gFake;
+static UIView *BuildCell(CGFloat W,CGFloat H,NSUInteger index){
+    UIView *cell=[[UIView alloc] initWithFrame:CGRectMake(0,H*index,W,H)];cell.clipsToBounds=YES;cell.backgroundColor=UIColor.blackColor;
+    // Player inset to the native bar top, as on device.
+    TTPlayerView *player=[[TTPlayerView alloc] initWithFrame:CGRectMake(0,0,W,H-83)];
+    UIImageView *frame=[[UIImageView alloc] initWithImage:Bundled(@"reelsv2-frame.jpg")];frame.contentMode=UIViewContentModeScaleAspectFill;frame.clipsToBounds=YES;
+    frame.frame=CGRectMake(0,0,W,H);frame.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;player.clipsToBounds=YES;[player addSubview:frame];[cell addSubview:player];
+    if(index!=1){UIView *tint=[[UIView alloc] initWithFrame:player.bounds];tint.backgroundColor=[UIColor colorWithHue:index*.3 saturation:.6 brightness:.3 alpha:.55];[player addSubview:tint];}
+    // Native right rail with avatar, like, comment, save, share and music disc.
+    TTKFeedRightInteractionStackView *rail=[[TTKFeedRightInteractionStackView alloc] initWithFrame:CGRectMake(W-64,H-83-470,60,450)];
+    [cell addSubview:rail];
+    UIImageView *avatar=[[UIImageView alloc] initWithImage:Bundled(@"reelsv2-cover.jpg")];avatar.frame=CGRectMake(6,0,48,48);avatar.layer.cornerRadius=24;avatar.clipsToBounds=YES;avatar.layer.borderWidth=1.5;avatar.layer.borderColor=UIColor.whiteColor.CGColor;[rail addSubview:avatar];
+    UIView *plus=[[UIView alloc] initWithFrame:CGRectMake(20,40,20,20)];plus.backgroundColor=[UIColor colorWithRed:1 green:.17 blue:.33 alpha:1];plus.layer.cornerRadius=10;[rail addSubview:plus];
+    NSArray *names=@[@"icon_home_like",@"icon_comment",@"icon_collect",@"icon_share"],*symbols=@[@"heart.fill",@"ellipsis.message.fill",@"bookmark.fill",@"arrowshape.turn.up.right.fill"],*counts=@[@"85.8K",@"161",@"1631",@"9228"],*kinds=@[@"like",@"comment",@"save",@"share"];
+    for(NSUInteger i=0;i<4;i++){
+        AWEFeedVideoButton *b=[[AWEFeedVideoButton alloc] initWithFrame:CGRectMake(0,78+i*78,60,70)];b.imageNameString=names[i];
+        UIImageView *icon=Symbol(symbols[i],30);icon.frame=CGRectMake(0,0,60,44);[b addSubview:icon];
+        UILabel *c=Label(counts[i],13,UIFontWeightSemibold);c.frame=CGRectMake(0,46,60,18);[b addSubview:c];
+        objc_setAssociatedObject(b,"fixture.id",kinds[i],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [b addTarget:gRecorder action:@selector(tap:) forControlEvents:UIControlEventTouchUpInside];[rail addSubview:b];
+    }
+    AWEPlayInteractionMusicView *music=[[AWEPlayInteractionMusicView alloc] initWithFrame:CGRectMake(W-58,H-83-60,46,46)];
+    UIImageView *disc=[[UIImageView alloc] initWithImage:Bundled(@"reelsv2-cover.jpg")];disc.frame=CGRectMake(5,5,36,36);disc.layer.cornerRadius=18;disc.clipsToBounds=YES;
+    music.backgroundColor=[UIColor colorWithWhite:.12 alpha:1];music.layer.cornerRadius=23;[music addSubview:disc];[cell addSubview:music];
+    // Author and caption (native, untouched by the tweak).
+    AWEPlayInteractionAuthorView *author=[[AWEPlayInteractionAuthorView alloc] initWithFrame:CGRectMake(12,H-83-92,300,72)];
+    UILabel *name=Label(gRTL?@"سارة.سفر":@"sara.travels",17,UIFontWeightBold);name.textAlignment=gRTL?NSTextAlignmentRight:NSTextAlignmentLeft;name.frame=CGRectMake(0,0,300,22);[author addSubview:name];
+    UILabel *cap=Label(gRTL?@"أحلى نزهة بالمدينة القديمة ☀️ #سفر":@"Golden hour in the old town ☀️ #travel",15,UIFontWeightRegular);cap.textAlignment=name.textAlignment;cap.frame=CGRectMake(0,26,300,20);[author addSubview:cap];
+    UILabel *song=Label(gRTL?@"♫ الصوت الأصلي":@"♫ original sound",13,UIFontWeightMedium);song.textAlignment=name.textAlignment;song.frame=CGRectMake(0,50,300,18);[author addSubview:song];
+    [cell addSubview:author];
+    return cell;
+}
+// TikTok places views with frames; under RTL its layer mirrors them. Re-assign once.
+static void MirrorOnce(UIView *v,NSUInteger depth){
+    for(UIView *c in v.subviews){NSString *n=NSStringFromClass(c.class);
+        if([n isEqualToString:@"TTKTabBar"])continue; // its layoutSubviews sets mirrored frames itself
+        if(![n hasPrefix:@"UI"])c.frame=c.frame;
+        if(depth<8)MirrorOnce(c,depth+1);}
+}
+static UIViewController *BuildTikTok(UIWindow *w){
+    UIViewController *vc=[UIViewController new];UIView *root=vc.view;root.backgroundColor=UIColor.blackColor;
+    CGFloat W=w.bounds.size.width,H=w.bounds.size.height;
+    gFeed=[[AWEFeedSlidingScrollView alloc] initWithFrame:CGRectMake(0,0,W,H)];gFeed.pagingEnabled=YES;gFeed.contentSize=CGSizeMake(W,H*3);
+    gFeed.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;gFeed.showsVerticalScrollIndicator=NO;
+    for(NSUInteger i=0;i<3;i++){gFeedCells[i]=BuildCell(W,H,i);[gFeed addSubview:gFeedCells[i]];}
+    [root addSubview:gFeed];
+    // Native header: Following | For You, LIVE corner item, search entrance.
+    TikTokFeedTabControl *tabs=[[TikTokFeedTabControl alloc] initWithFrame:CGRectMake(W/2-110,w.safeAreaInsets.top+4,220,40)];
+    UILabel *following=Label(gRTL?@"المتابَعون":@"Following",17,UIFontWeightSemibold);following.alpha=.7;following.frame=CGRectMake(0,0,110,40);[tabs addSubview:following];
+    UILabel *fy=Label(gRTL?@"لك":@"For You",17,UIFontWeightBold);fy.frame=CGRectMake(110,0,110,40);[tabs addSubview:fy];[root addSubview:tabs];
+    TTKFeedTabCornerItemView *live=[[TTKFeedTabCornerItemView alloc] initWithFrame:CGRectMake(12,w.safeAreaInsets.top+6,36,36)];UIImageView *tv=Symbol(@"tv",20);tv.frame=live.bounds;[live addSubview:tv];[root addSubview:live];
+    TTKSearchEntranceButton *search=[[TTKSearchEntranceButton alloc] initWithFrame:CGRectMake(W-48,w.safeAreaInsets.top+6,36,36)];UIImageView *mg=Symbol(@"magnifyingglass",20);mg.frame=search.bounds;[search addSubview:mg];
+    objc_setAssociatedObject(search,"fixture.id",@"search",OBJC_ASSOCIATION_RETAIN_NONATOMIC);[search addTarget:gRecorder action:@selector(tap:) forControlEvents:UIControlEventTouchUpInside];[root addSubview:search];
+    // Native TikTok tab bar: four TTKTabBarButton + AWETabBarPlusButton, logical subview order.
+    TTKTabBar *bar=[[TTKTabBar alloc] initWithFrame:CGRectMake(0,H-83,W,83)];bar.backgroundColor=UIColor.blackColor;gBar=bar;
+    gFake=[[TTKFakeTabBar alloc] initWithFrame:CGRectMake(0,0,W,49)];gFake.userInteractionEnabled=NO;gFake.barTintColor=UIColor.blackColor;
+    NSArray *titles=TabTitles();NSMutableArray *items=[NSMutableArray new];for(NSString *t in titles)[items addObject:[[UITabBarItem alloc] initWithTitle:t image:nil tag:0]];
+    gFake.items=items;gFake.selectedItem=items[0];[bar addSubview:gFake];
+    NSArray *ids=@[@"home",@"friends",@"create",@"inbox",@"profile"],*sym=@[@"house.fill",@"person.2",@"plus",@"tray",@"person"];
+    for(NSUInteger i=0;i<5;i++){
+        UIControl *b=i==2?[AWETabBarPlusButton new]:[TTKTabBarButton new];
+        objc_setAssociatedObject(b,"fixture.id",ids[i],OBJC_ASSOCIATION_RETAIN_NONATOMIC);[b addTarget:gRecorder action:@selector(tap:) forControlEvents:UIControlEventTouchUpInside];
+        if(i==2){UIView *pill=[[UIView alloc] initWithFrame:CGRectMake(20,8,46,30)];pill.backgroundColor=UIColor.whiteColor;pill.layer.cornerRadius=8;pill.userInteractionEnabled=NO;UIImageView *p=Symbol(@"plus",18);p.tintColor=UIColor.blackColor;p.frame=pill.bounds;[pill addSubview:p];[b addSubview:pill];b.accessibilityLabel=gRTL?@"إنشاء":@"Create";}
+        else {NSString *t=titles[i<2?i:i-1];UIImageView *ic=Symbol(sym[i],20);ic.frame=CGRectMake(0,4,86,24);ic.userInteractionEnabled=NO;[b addSubview:ic];UILabel *l=Label(t,10,UIFontWeightMedium);l.frame=CGRectMake(0,30,86,14);[b addSubview:l];b.accessibilityLabel=t;}
+        [bar addSubview:b];
+    }
+    [root addSubview:bar];
+    if(gRTL)MirrorOnce(root,0);
+    return vc;
+}
+
+#pragma mark - Tweak access
+static void (*gApply)(UIWindow *);
+static UIView *Find(UIView *v,NSString *ident){if([v.accessibilityIdentifier isEqualToString:ident])return v;for(UIView *c in v.subviews){UIView *f=Find(c,ident);if(f)return f;}return nil;}
+static CGRect WR(UIView *v){return [v convertRect:v.bounds toView:nil];}
+static void Apply(UIWindow *w){[gBar setNeedsLayout];[gBar layoutIfNeeded];if(gApply)gApply(w);Spin(.15);if(gApply)gApply(w);}
+static void ScrollEvents(NSUInteger n,CGFloat dy){gFeed.fakeDragging=YES;for(NSUInteger i=0;i<n;i++){CGPoint o=gFeed.contentOffset;o.y+=dy;gFeed.contentOffset=o;Spin(1/60.0);}}
+static void StopScroll(void){gFeed.fakeDragging=NO;}
+static void SetMode(NSInteger m){[NSUserDefaults.standardUserDefaults setInteger:m forKey:@"tt.reference69.scrollMode"];}
+static void SetBg(NSInteger b){[NSUserDefaults.standardUserDefaults setInteger:b forKey:@"tt.reference69.barBackground"];}
+static void Tap(UIView *root,NSString *ident){UIControl *c=(id)Find(root,ident);[c sendActionsForControlEvents:UIControlEventTouchUpInside];}
+static NSString *Docs(void){return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject;}
+static void Shot(UIWindow *w,NSString *name){
+    UIGraphicsImageRenderer *r=[[UIGraphicsImageRenderer alloc] initWithBounds:w.bounds];
+    UIImage *im=[r imageWithActions:^(UIGraphicsImageRendererContext *c){[w drawViewHierarchyInRect:w.bounds afterScreenUpdates:YES];}];
+    NSString *dir=[Docs() stringByAppendingPathComponent:@"shots"];[NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    [UIImagePNGRepresentation(im) writeToFile:[dir stringByAppendingPathComponent:[name stringByAppendingString:@".png"]] atomically:YES];
+}
+static void Ready(NSString *name){
+    NSString *p=[Docs() stringByAppendingPathComponent:[NSString stringWithFormat:@"ready-%@",name]];[@"1" writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil];Log(@"READY %@",name);
+}
+
+#pragma mark - Assertions (after build only)
+static void RunTests(UIWindow *w){
+    UIView *root=w.rootViewController.view;CGFloat W=w.bounds.size.width,H=w.bounds.size.height;NSString *L=gRTL?@"AR":@"EN";
+    SetMode(0);SetBg(0);Apply(w);
+    UIView *surface=Find(root,@"reelsv2.surface");Check(surface!=nil,[L stringByAppendingString:@" overlay attached"]);
+    NSArray *ids=@[@"home",@"friends",@"create",@"inbox",@"profile"];
+    CGFloat lastX=-1;BOOL ordered=YES;for(NSString *i in ids){UIView *t=Find(root,[@"reelsv2." stringByAppendingString:i]);CGFloat x=CGRectGetMidX(WR(t));if(!t||x<=lastX)ordered=NO;lastX=x;}
+    Check(ordered,[L stringByAppendingString:@" bar order physical LTR: Home, Friends, Create, Inbox, Profile"]);
+    UIView *like=Find(root,@"reelsv2.like");Check(CGRectGetMidX(WR(like))>W*.85,[NSString stringWithFormat:@"%@ side rail on the right (like midX=%.0f)",L,CGRectGetMidX(WR(like))]);
+    CGRect dock=WR(Find(root,@"reelsv2.dock"));
+    Check(fabs(dock.size.width-(W-44*W/430))<1&&fabs(dock.size.height-60*W/430)<1&&fabs(dock.origin.x-22*W/430)<1,[NSString stringWithFormat:@"%@ bar geometry %.0fx%.0f at x=%.0f",L,dock.size.width,dock.size.height,dock.origin.x]);
+    Check(CGRectGetMinX(WR(Find(root,@"reelsv2.header.create")))<CGRectGetMinX(WR(Find(root,@"reelsv2.header.search"))),[L stringByAppendingString:@" header + on the left, search on the right"]);
+    for(NSString *i in ids){[gTaps removeAllObjects];Tap(root,[@"reelsv2." stringByAppendingString:i]);
+        Check(gTaps.count==1&&[gTaps.lastObject isEqualToString:i],[NSString stringWithFormat:@"%@ bar %@ opens native %@ (got %@)",L,i,i,[gTaps componentsJoinedByString:@","]]);}
+    NSDictionary *rail=@{@"like":@"like",@"comment":@"comment",@"repost":@"share",@"send":@"share",@"menu":@"share"};
+    for(NSString *k in rail){[gTaps removeAllObjects];Tap(root,[@"reelsv2." stringByAppendingString:k]);
+        Check([gTaps.lastObject isEqualToString:rail[k]],[NSString stringWithFormat:@"%@ rail %@ -> native %@ (got %@)",L,k,rail[k],gTaps.lastObject]);}
+    [gTaps removeAllObjects];Tap(root,@"reelsv2.header.search");Check([gTaps.lastObject isEqualToString:@"search"],[L stringByAppendingString:@" header search -> native search"]);
+    Check([gBar.layer.mask.name isEqualToString:@"rr69.mask"],[L stringByAppendingString:@" native tab bar hidden"]);
+    BOOL rails=YES;for(int i=0;i<3;i++)for(UIView *v in gFeedCells[i].subviews){NSString *n=NSStringFromClass(v.class);if(([n isEqualToString:@"TTKFeedRightInteractionStackView"]||[n isEqualToString:@"AWEPlayInteractionMusicView"])&&![v.layer.mask.name isEqualToString:@"rr69.mask"])rails=NO;}
+    Check(rails,[L stringByAppendingString:@" every native rail and music disc hidden (all cells)"]);
+    Check([gFake.layer.mask.name isEqualToString:@"rr69.mask"],[L stringByAppendingString:@" TTKFakeTabBar hidden"]);
+    UIView *player=nil;for(UIView *v in gFeedCells[0].subviews)if([v isKindOfClass:TTPlayerView.class])player=v;
+    Check(fabs(CGRectGetMaxY(WR(player))-H)<1&&CGRectGetWidth(WR(player))>=W-1,[NSString stringWithFormat:@"%@ feed video fills the screen behind the bar (player %.0f..%.0f)",L,CGRectGetMinY(WR(player)),CGRectGetMaxY(WR(player))]);
+    // Scroll modes.
+    UIView *dockV=Find(root,@"reelsv2.dock"),*railV=Find(root,@"reelsv2.rail"),*circle=Find(root,@"reelsv2.expand");
+    for(NSInteger m=0;m<5;m++){
+        SetMode(m);StopScroll();gFeed.contentOffset=CGPointMake(0,H*.5);Apply(w);Spin(.6);
+        ScrollEvents(20,1.5);Spin(.15);ScrollEvents(10,1.5);Spin(.05);
+        CALayer *dp=dockV.layer.presentationLayer?:dockV.layer;(void)dp;
+        CGAffineTransform t=dockV.transform,rt=railV.transform;
+        BOOL ok=NO;NSString *what=@"";
+        switch(m){
+            case 0:ok=CGAffineTransformIsIdentity(t)&&CGAffineTransformIsIdentity(rt)&&dockV.alpha==1&&fabs(dockV.bounds.size.width-dock.size.width)<1;what=@"Default: fixed, no motion";break;
+            case 1:ok=fabs(t.a-.84)<.01&&fabs(rt.a-.84)<.01;what=@"Slight shrink: bar and rail scale 0.84 on scroll down";break;
+            case 2:ok=fabs(dockV.bounds.size.width-dockV.bounds.size.height)<1&&circle.alpha==1&&fabs(rt.a-.84)<.01;what=@"Single button: circle with selected tab";break;
+            case 3:ok=dockV.alpha==0&&t.ty>0&&railV.alpha==0&&rt.tx>0;what=@"Hide: bar slides down, rail slides out";break;
+            case 4:ok=fabs(dockV.alpha-.3)<.01&&fabs(railV.alpha-.3)<.01&&CGAffineTransformIsIdentity(t);what=@"Transparent: alpha 0.3 while scrolling";break;}
+        Check(ok,[NSString stringWithFormat:@"%@ mode %ld %@",L,(long)m,what]);
+        StopScroll();Spin(.9);
+        BOOL back=CGAffineTransformIsIdentity(dockV.transform)&&dockV.alpha==1&&fabs(dockV.bounds.size.width-dock.size.width)<1;
+        if(m==3){Check(!back,[L stringByAppendingString:@" mode 3 Hide stays hidden after scrolling stops"]);gFeed.fakeDragging=YES;ScrollEvents(3,-2);StopScroll();Spin(.8);back=CGAffineTransformIsIdentity(dockV.transform)&&dockV.alpha==1;Check(back,[L stringByAppendingString:@" mode 3 Hide returns on scroll up"]);}
+        else Check(back,[NSString stringWithFormat:@"%@ mode %ld returns to full size when scrolling stops",L,(long)m]);
+        if(m==1||m==2){gFeed.fakeDragging=YES;ScrollEvents(6,1.5);ScrollEvents(3,-2);Spin(.6);
+            Check(CGAffineTransformIsIdentity(dockV.transform)&&fabs(dockV.bounds.size.width-dock.size.width)<1,[NSString stringWithFormat:@"%@ mode %ld returns on scroll up",L,(long)m]);StopScroll();Spin(.4);}
+    }
+    // Single button: tap expands.
+    SetMode(2);Apply(w);ScrollEvents(12,1.5);Spin(.6);Tap(root,@"reelsv2.expand");Spin(.7);
+    Check(fabs(dockV.bounds.size.width-dock.size.width)<1,[L stringByAppendingString:@" single-button circle tap expands the bar"]);StopScroll();SetMode(0);Spin(.5);
+    // Double tap Home: back to top and TikTok's own home re-tap.
+    gFeed.contentOffset=CGPointMake(0,H);Apply(w);[gTaps removeAllObjects];Tap(root,@"reelsv2.home");Spin(.1);Tap(root,@"reelsv2.home");Spin(.9);
+    Check(gFeed.contentOffset.y<1&&gTaps.count==2,[NSString stringWithFormat:@"%@ double-tap Home scrolls to top (y=%.0f) and re-taps native Home (%lu)",L,gFeed.contentOffset.y,(unsigned long)gTaps.count]);
+    // Solid background.
+    SetBg(1);Apply(w);UIVisualEffectView *glass=nil;for(UIView *v in dockV.subviews)if([v isKindOfClass:UIVisualEffectView.class])glass=(id)v;
+    Check(glass.effect==nil,[L stringByAppendingString:@" Solid background replaces glass with #181C1F"]);SetBg(0);Apply(w);
+    Check(glass.effect!=nil,[NSString stringWithFormat:@"%@ Glass background effect=%@",L,NSStringFromClass(glass.effect.class)]);
+    // Settings block.
+    Class header=NSClassFromString(@"RR69SettingsHeader");UIView *h=[[header alloc] initWithFrame:CGRectMake(0,0,W,268)];[h layoutIfNeeded];
+    UISegmentedControl *scroll=(id)Find(h,@"reference69.scrollMode"),*bg=(id)Find(h,@"reference69.barBackground");
+    NSArray *expect=gRTL?@[@"افتراضي",@"تصغير خفيف",@"زر واحد",@"إخفاء",@"شفاف"]:@[@"Default",@"Slight shrink",@"Single button",@"Hide",@"Transparent"];
+    BOOL titles=scroll.numberOfSegments==5;for(NSUInteger i=0;i<5&&titles;i++)titles=[[scroll titleForSegmentAtIndex:i] isEqualToString:expect[i]];
+    Check(titles,[L stringByAppendingString:@" Bar on scroll: 5 localized options"]);
+    Check(bg.numberOfSegments==2,[L stringByAppendingString:@" Bar background: 2 options"]);
+    Check(h.effectiveUserInterfaceLayoutDirection==UIUserInterfaceLayoutDirectionLeftToRight&&scroll.semanticContentAttribute==UISemanticContentAttributeForceLeftToRight,[L stringByAppendingString:@" settings forced LTR"]);
+    scroll.selectedSegmentIndex=3;[scroll sendActionsForControlEvents:UIControlEventValueChanged];
+    Check([NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.scrollMode"]==3,[L stringByAppendingString:@" scroll option persists"]);
+    bg.selectedSegmentIndex=1;[bg sendActionsForControlEvents:UIControlEventValueChanged];
+    Check([NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.barBackground"]==1,[L stringByAppendingString:@" background option persists"]);
+    SetMode(0);SetBg(0);
+}
+
+#pragma mark - States for screenshots
+static void RunState(UIWindow *w){
+    NSString *lang=gRTL?@"ar":@"en";NSString *name=[NSString stringWithFormat:@"%@-%@-%@",gTweak,lang,gState];
+    NSDictionary *modes=@{@"idle":@0,@"idle-solid":@0,@"scroll-default":@0,@"scroll-shrink":@1,@"scroll-single":@2,@"scroll-hide":@3,@"scroll-transparent":@4,@"settings":@0};
+    SetMode([modes[gState] integerValue]);SetBg([gState isEqualToString:@"idle-solid"]?1:0);
+    gFeed.contentOffset=CGPointZero;Apply(w);Spin(.6);Apply(w);
+    if([gState isEqualToString:@"settings"]){
+        UIViewController *vc=[UIViewController new];vc.view.backgroundColor=UIColor.systemBackgroundColor;vc.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
+        Class header=NSClassFromString(@"RR69SettingsHeader");UIView *h=[[header alloc] initWithFrame:CGRectMake(0,w.safeAreaInsets.top+40,w.bounds.size.width,268)];
+        [vc.view addSubview:h];w.rootViewController=vc;Spin(.6);
+    }
+    if([gState hasPrefix:@"scroll"]){
+        // Keep a continuous downward drag going so the scrolling state is on screen.
+        gFeed.fakeDragging=YES;__block NSUInteger n=0;
+        [NSTimer scheduledTimerWithTimeInterval:1/30.0 repeats:YES block:^(NSTimer *t){CGPoint o=gFeed.contentOffset;o.y+=.8;if(n++<600)gFeed.contentOffset=o;}];
+        Spin(1.2);
+    }
+    Shot(w,name);Ready(name);Spin(6);exit(0);
+}
+
+@interface FixtureApp:UIResponder<UIApplicationDelegate>
+@property(nonatomic,strong) UIWindow *window;
+@end
+@implementation FixtureApp
+- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
+    NSArray *args=NSProcessInfo.processInfo.arguments;
+    for(NSUInteger i=0;i+1<args.count;i++){if([args[i] isEqual:@"--state"])gState=args[i+1];if([args[i] isEqual:@"--tweak"])gTweak=args[i+1];}
+    BOOL test=[args containsObject:@"--test"];
+    gRTL=UIApplication.sharedApplication.userInterfaceLayoutDirection==UIUserInterfaceLayoutDirectionRightToLeft;
+    Log(@"fixture tweak=%@ state=%@ rtl=%d lang=%@",gTweak,gState,gRTL,NSLocale.preferredLanguages.firstObject);
+    if(gRTL){Method m=class_getInstanceMethod(UIView.class,@selector(setFrame:));gSetFrame=method_getImplementation(m);method_setImplementation(m,(IMP)RTLSetFrame);}
+    gTaps=[NSMutableArray new];gRecorder=[FixtureRecorder new];
+    NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+    [d setInteger:1 forKey:@"tt.interface.style"];[d setBool:YES forKey:@"tt.reference69.enabled"];[d setBool:YES forKey:@"tt.reference69.migrated"];[d setBool:YES forKey:@"alaa_tt_glass_enabled"];
+    self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.rootViewController=BuildTikTok(self.window);[self.window makeKeyAndVisible];
+    NSString *dylib=[NSBundle.mainBundle pathForResource:[gTweak isEqual:@"before"]?@"Before":@"After" ofType:@"dylib"];
+    void *h=dlopen(dylib.UTF8String,RTLD_NOW);if(!h){Log(@"FAIL dlopen %s",dlerror());exit(2);}
+    gApply=dlsym(h,"TTReference69Apply");Log(@"dylib %@ apply=%p",dylib.lastPathComponent,gApply);
+    UIWindow *w=self.window;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.8*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        // Rebuild after dlopen so every hook sees the native views appear.
+        w.rootViewController=BuildTikTok(w);Spin(.3);
+        if(test){RunTests(w);
+            gLabelsMode=1;w.rootViewController=BuildTikTok(w);Spin(.3);Apply(w);NSArray *ids=@[@"home",@"friends",@"inbox",@"profile"];BOOL ok=YES;
+            for(NSString *i in ids){[gTaps removeAllObjects];Tap(w.rootViewController.view,[@"reelsv2." stringByAppendingString:i]);if(![gTaps.lastObject isEqualToString:i])ok=NO;}
+            Check(ok,[NSString stringWithFormat:@"%@ unknown tab labels still map by TTKFakeTabBar titles",gRTL?@"AR":@"EN"]);
+            Log(@"RESULT %@ fails=%d",gRTL?@"AR":@"EN",gFails);exit(gFails?1:0);}
+        RunState(w);
+    });
+    return YES;
+}
+@end
+int main(int argc,char *argv[]){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(FixtureApp.class));}}

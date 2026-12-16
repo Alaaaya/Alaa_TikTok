@@ -1,32 +1,30 @@
+# 70 Reels v2 source guards (replaces the 69 three-mode guards).
 from pathlib import Path
-s=Path('Reference69.inc').read_text();settings=Path('TikDogSettings69.inc').read_text();fixture=Path('tests/Reference69Smoke.m').read_text();t=Path('Tweak.x').read_text()
-assert 'RR69ScrollNone=0, RR69ScrollLight=1, RR69ScrollCircle=2' in s
-assert 'isKindOfClass:NSNumber.class' in s and 'CFBooleanGetTypeID()' in s
-assert 'number==1?RR69ScrollLight:(number==2?RR69ScrollCircle:RR69ScrollNone)' in s
-assert 'integerForKey:RR69ScrollModeKey' not in s
-assert '@[@"افتراضي",@"تقليص خفيف",@"زر واحد"]' in settings
-assert '@"الشريط عند التمرير"' in settings and 'UISegmentedControl *scrollPicker' in settings
-assert settings.count('UISwitch *')==2  # Existing master property and existing master action only.
-assert 'minimizeOnScroll' not in settings
+s=Path('Reference69.inc').read_text();settings=Path('TikDogSettings69.inc').read_text();t=Path('Tweak.x').read_text()
+fixture=Path('tests/ReelsV2Smoke.m').read_text()
+# Five scroll modes, strict integral NSNumber preferences, two backgrounds.
+assert 'RR69ScrollNone=0, RR69ScrollLight=1, RR69ScrollCircle=2, RR69ScrollHide=3, RR69ScrollFade=4' in s
+assert 'CFBooleanGetTypeID()' in s and 'number!=floor(number)' in s
+assert '@[@"افتراضي",@"تصغير خفيف",@"زر واحد",@"إخفاء",@"شفاف"]' in s
+assert '@[@"Default",@"Slight shrink",@"Single button",@"Hide",@"Transparent"]' in s
+assert '@[@"زجاج",@"لون ثابت"]' in s and '@[@"Glass",@"Solid"]' in s
+assert '@"الشريط عند التمرير"' in settings and '@"خلفية الشريط"' in settings and '@"Bar on scroll"' in settings and '@"Bar background"' in settings
+assert 'UISemanticContentAttributeForceLeftToRight' in settings and 'effectiveUserInterfaceLayoutDirection' in settings
+# 1. Physical LTR: forced attribute, layer placement, external frame writes ignored.
+assert 'RR69_PHYSICAL_LTR' in s and 'v.layer.position=p' in s and 'effectiveUserInterfaceLayoutDirection{return UIUserInterfaceLayoutDirectionLeftToRight;}' in s
+# 2. Tabs by identity, never by x position.
+assert 'origin.x compare' not in s and 'sortUsingComparator' not in s
+assert '@"identity"' in s and '@"fake-bar-title"' in s and '@"subview-order"' in s
+# 3/4. Natives masked (not removed), all rails and discs, native bar, fake bar.
+assert 'rr69.mask' in s and '@"TTKFeedRightInteractionStackView",@"AWEPlayInteractionMusicView"' in s and '@"TTKFakeTabBar"' in s
+# 5. Legacy stretch gated, no unclip under Reels v2.
+assert 'if (!RR69LegacyStretchAllowed()) return;' in t and 'RR69WideEnough(f)' in t
+# Glass, haptic, double tap, scroll hook.
+assert '@available(iOS 26.0,*)' in s and 'UIGlassEffect' in s and 'interactive' in s and 'UIBlurEffectStyleSystemUltraThinMaterialDark' in s
+assert 'UIImpactFeedbackStyleLight' in s and 'lastHomeTap<.35' in s
 assert 'CGPoint previous=self.contentOffset;' in t and 'RR69Scroll(self,previous)' in t
-assert 's.minimized=dy>0' in s and 'CGRectGetMaxX(full)-56' in s and ',56,56)' in s
-assert 'setImage:selected.currentImage' in s and 'tab.accessibilityElementsHidden=circle' in s
-assert 'if(s.tracking)return;' in s and 'self.outstanding.count' in s
-assert '[s.expandButton addTarget:expandTarget action:@selector(expand)' in s
-assert 'RR69ScrollLight&&s.collapsed?CGAffineTransformMakeScale(.84,.84)' in s
-assert 'scrollGeneration!=generation' in s
-for gate in ['fabs(dy)<=fabs(dx)','contentSize.height<=scroll.bounds.size.height','v!=scroll&&[v isKindOfClass:UIScrollView.class]','@"comment"','@"reply"','@"horizontal"']:
-    assert gate in s,gate
-for proof in ['default scrolling has NO effect','all modes survive independent relaunch','malformed scroll preference','56pt circle','only selected tab icon','never activates native tab','second held finger','nested scrolling ignored','horizontal motion ignored','comments ignored']:
+assert 'usingSpringWithDamping' in s and 'scheduledTimer' not in s
+assert 'CGRectMake(22*k,H-82*k,W-44*k,60*k)' in s and 'CGRectMake(385*k,railTop,29*k,375*k)' in s and 'H-111*k' in s
+for proof in ['bar order physical LTR','side rail on the right','opens native','Default: fixed, no motion','Slight shrink','Single button','Hide: bar slides down','Transparent: alpha 0.3','double-tap Home','Solid background','5 localized options','settings forced LTR','unknown tab labels still map']:
     assert proof in fixture,proof
-assert 'scheduledTimer' not in s and 'scheduledTimer' not in settings
-print('PASS 69 three-mode strict default-none config, independent picker, event-driven feed direction, selected circle, legacy .84 and native fixtures')
-
-# Interrupted light-mode animations must not disable the newly shown circle.
-assert s.count('UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState') == 2
-assert 'Assert(circleHit==circle,' in fixture
-
-# UIKit owns recognizer ordering. Held-circle proof must select our observer.
-assert 'observer=circle.gestureRecognizers.firstObject' not in fixture
-assert '69 circle passive touch observer exists' in fixture
-assert '69 held circle production observer tracks fingers' in fixture
+print('PASS 70 Reels v2 five-mode config, physical LTR, identity tabs, masked natives, gated legacy stretch, glass/haptic/double-tap, fixture proofs')

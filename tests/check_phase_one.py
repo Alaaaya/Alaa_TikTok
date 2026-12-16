@@ -45,6 +45,15 @@ prefix=prefix.replace('static BOOL PB(NSString *k, BOOL def) { NSDictionary *map
 prefix=prefix.replace('static NSInteger TTGStyle(void) { id local=RC67Local(kPrefStyle);if(local)return [local integerValue];NSString *style=RC67Read()[@"style"];return [style isEqual:@"dark"]?1:([style isEqual:@"light"]?2:0); }','static NSInteger TTGStyle(void) { return [D() integerForKey:kPrefStyle]; }')
 # 69 scroll observation captures prior UIKit offset without changing renderer ownership.
 prefix=prefix.replace('static void RR69Scroll(UIScrollView *scroll,CGPoint previous);\n','').replace('    CGPoint previous=self.contentOffset;\n','').replace('    if((self.dragging||self.decelerating)&&TTGFeedRoot((id)self))RR69Scroll(self,previous);\n','')
+# 70 Reels v2: legacy stretch gating and settings height; undo for the byte regression.
+prefix=prefix.replace('// 70: while the Reels v2 layout is on, legacy stretching touches full-width views only\n// and never turns clipping off (a leaked clipped preview showed as a floating video).\nstatic BOOL RR69LegacyStretchAllowed(void);\nstatic BOOL RR69WideEnough(CGRect frame);\n','')
+prefix=prefix.replace('        if (r.size.height > w.bounds.size.height * 0.4 && fabs(CGRectGetMaxY(r) - barTop) < 4 && (RR69LegacyStretchAllowed() || RR69WideEnough(r))) {\n','        if (r.size.height > w.bounds.size.height * 0.4 && fabs(CGRectGetMaxY(r) - barTop) < 4) {\n')
+prefix=prefix.replace('        if (fabs(s.frame.size.height - barTop) < 4 && fabs(s.frame.origin.y) < 2 && parentOK && TTGIsVideoView(s) && (RR69LegacyStretchAllowed() || RR69WideEnough(s.frame))) {\n','        if (fabs(s.frame.size.height - barTop) < 4 && fabs(s.frame.origin.y) < 2 && parentOK && TTGIsVideoView(s)) {\n')
+prefix=prefix.replace('            if (!RR69LegacyStretchAllowed()) { TTGFillFeed(s, barTop, fullH, d + 1); continue; }\n','')
+prefix=prefix.replace('    if (fabs(f.size.height - barTop) < 4 && (RR69LegacyStretchAllowed() || RR69WideEnough(f))) f.size.height = full;\n','    if (fabs(f.size.height - barTop) < 4) f.size.height = full;\n')
+prefix=prefix.replace('    if (!RR69LegacyStretchAllowed()) return;\n','')
+prefix=prefix.replace('        RR69SettingsHeader *scrollSettings=[[RR69SettingsHeader alloc] initWithFrame:CGRectMake(0,0,320,RR69SettingsHeaderHeight)];\n','        RR69SettingsHeader *scrollSettings=[[RR69SettingsHeader alloc] initWithFrame:CGRectMake(0,0,320,184)];\n')
+prefix=prefix.replace('        [scrollSettings syncFromDefaults];\n        [scrollSettings.heightAnchor constraintEqualToConstant:RR69SettingsHeaderHeight].active=YES;\n','        scrollSettings.toggle.on=RR69Enabled();scrollSettings.scrollPicker.selectedSegmentIndex=RR69Mode();\n        [scrollSettings.heightAnchor constraintEqualToConstant:184].active=YES;\n')
 assert prefix.rstrip()==base[:base.index('// A custom, real-material sheet;')].rstrip()
 for key in ['download','eye','progress','standard','hd','highest','audio','copy']:
  assert ('tt122.'+key) in s and ('tt122.'+key) in p

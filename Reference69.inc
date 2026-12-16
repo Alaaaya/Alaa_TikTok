@@ -1,164 +1,478 @@
 #import <UIKit/UIGestureRecognizerSubclass.h>
-// Reference layout, native destinations and native share actions only.
-// No network, private selectors, gesture target inspection or invented counts.
-typedef NS_ENUM(NSInteger, RR69ScrollMode) { RR69ScrollNone=0, RR69ScrollLight=1, RR69ScrollCircle=2 };
+// 70 Reels v2: Instagram Reels bottom bar and right rail drawn by Joker over TikTok.
+// - Physical left-to-right geometry: every view we create is forced LTR and placed
+//   with CALayer bounds/position. External setFrame:/setCenter: calls (TikTok's RTL
+//   frame-mirroring swizzles) are ignored on our own classes.
+// - Native destinations are found by identity, never by x position.
+// - Native bar, rails, music discs, header and search entrance are masked (layer.mask),
+//   so TikTok alpha animations cannot reveal them, but they stay alive and are
+//   invoked from our buttons (target/action, or a physical touch portal for
+//   gesture-only controls).
+// No network, no private selectors, no invented counts.
+typedef NS_ENUM(NSInteger, RR69ScrollMode) { RR69ScrollNone=0, RR69ScrollLight=1, RR69ScrollCircle=2, RR69ScrollHide=3, RR69ScrollFade=4 };
+typedef NS_ENUM(NSInteger, RR69BarBackground) { RR69BackgroundGlass=0, RR69BackgroundSolid=1 };
+typedef NS_ENUM(NSInteger, RR69Tab) { RR69TabHome=0, RR69TabFriends=1, RR69TabCreate=2, RR69TabInbox=3, RR69TabProfile=4 };
 static NSString *const RR69ScrollModeKey=@"tt.reference69.scrollMode";
-static RR69ScrollMode RR69Mode(void){
-    id value=[NSUserDefaults.standardUserDefaults objectForKey:RR69ScrollModeKey];
-    if(![value isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID())return RR69ScrollNone;
+static NSString *const RR69BackgroundKey=@"tt.reference69.barBackground";
+static const NSInteger RR69ScrollModeCount=5;
+// Strict preference parsing: only an integral NSNumber in range, never a BOOL or string.
+static NSInteger RR69StrictInteger(NSString *key,NSInteger count){
+    id value=[NSUserDefaults.standardUserDefaults objectForKey:key];
+    if(![value isKindOfClass:NSNumber.class]||CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID())return 0;
     double number=[value doubleValue];
-    return number==1?RR69ScrollLight:(number==2?RR69ScrollCircle:RR69ScrollNone);
+    if(number!=floor(number)||number<0||number>=count)return 0;
+    return (NSInteger)number;
 }
-@class RR69State;
-static void TTReference69Expand(RR69State *s);
+static RR69ScrollMode RR69Mode(void){return (RR69ScrollMode)RR69StrictInteger(RR69ScrollModeKey,RR69ScrollModeCount);}
+static RR69BarBackground RR69Background(void){return (RR69BarBackground)RR69StrictInteger(RR69BackgroundKey,2);}
+static BOOL RR69Arabic(void){NSString *l=NSLocale.preferredLanguages.firstObject.lowercaseString;return [l hasPrefix:@"ar"];}
+static NSString *RR69Text(NSString *en,NSString *ar){return RR69Arabic()?ar:en;}
+static NSArray<NSString *> *RR69ScrollTitles(void){
+    return RR69Arabic()?@[@"افتراضي",@"تصغير خفيف",@"زر واحد",@"إخفاء",@"شفاف"]:@[@"Default",@"Slight shrink",@"Single button",@"Hide",@"Transparent"];
+}
+static NSArray<NSString *> *RR69BackgroundTitles(void){
+    return RR69Arabic()?@[@"زجاج",@"لون ثابت"]:@[@"Glass",@"Solid"];
+}
+// Legacy 1.7 "video under bar" helpers must not unclip or stretch narrow views while
+// the Reels layout owns the screen (they leaked a clipped preview as a floating video).
+static BOOL RR69LegacyStretchAllowed(void){return !(JKStyle()==1&&TTGEnabled());}
+static BOOL RR69WideEnough(CGRect frame){return frame.size.width>=UIScreen.mainScreen.bounds.size.width*.95;}
 
-@interface RR69Surface:UIView
-@property(nonatomic,weak) RR69State *owner;
-@end
-static UIView *RR69Hit(RR69Surface *surface,UIView *candidate,CGPoint p,UIEvent *event);
-@implementation RR69Surface
-- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e { UIView *v=[super hitTest:p withEvent:e];return RR69Hit(self,v,p,e); }
-@end
-static BOOL RR69Invoke(UIView *v) {
-    if(!v || !v.window)return NO;
-    if([v isKindOfClass:UIControl.class]) {
-        UIControl *c=(id)v;if(!c.enabled)return NO;
-        UIControlEvents events=c.allControlEvents;
-        if(events&UIControlEventTouchUpInside){[c sendActionsForControlEvents:UIControlEventTouchUpInside];return YES;}
-        if(events&UIControlEventTouchDown){[c sendActionsForControlEvents:UIControlEventTouchDown];return YES;}
-        if(events&UIControlEventPrimaryActionTriggered){[c sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];return YES;}
-    }
-    return [v accessibilityActivate];
+#pragma mark - Physical LTR views
+static NSInteger RR69Placing=0;
+#define RR69_PHYSICAL_LTR \
+- (UISemanticContentAttribute)semanticContentAttribute{return UISemanticContentAttributeForceLeftToRight;} \
+- (void)setSemanticContentAttribute:(UISemanticContentAttribute)v{[super setSemanticContentAttribute:UISemanticContentAttributeForceLeftToRight];} \
+- (UIUserInterfaceLayoutDirection)effectiveUserInterfaceLayoutDirection{return UIUserInterfaceLayoutDirectionLeftToRight;} \
+- (void)setFrame:(CGRect)f{if(RR69Placing>0||CGRectIsEmpty(self.bounds))[super setFrame:f];} \
+- (void)setCenter:(CGPoint)c{if(RR69Placing>0)[super setCenter:c];}
+static void RR69Place(UIView *v,CGRect r){
+    if(!v||!isfinite(r.origin.x)||!isfinite(r.origin.y)||!isfinite(r.size.width)||!isfinite(r.size.height))return;
+    RR69Placing++;
+    v.bounds=(CGRect){CGPointZero,r.size};
+    CGPoint p=CGPointMake(r.origin.x+r.size.width*v.layer.anchorPoint.x,r.origin.y+r.size.height*v.layer.anchorPoint.y);
+    v.center=p;v.layer.position=p;
+    RR69Placing--;
 }
-@interface RR69Button:UIButton
+static void RR69ForceLTR(UIView *v,NSUInteger depth){
+    if(!v||depth>12)return;
+    v.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
+    if([v isKindOfClass:UIStackView.class])((UIStackView *)v).semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
+    for(UIView *c in v.subviews)RR69ForceLTR(c,depth+1);
+}
+@interface RR69View:UIView @end
+@implementation RR69View RR69_PHYSICAL_LTR @end
+@interface RR69Label:UILabel @end
+@implementation RR69Label RR69_PHYSICAL_LTR @end
+@interface RR69ImageView:UIImageView @end
+@implementation RR69ImageView RR69_PHYSICAL_LTR @end
+@interface RR69EffectView:UIVisualEffectView @end
+@implementation RR69EffectView RR69_PHYSICAL_LTR @end
+@interface RR69GradientView:RR69View @end
+@implementation RR69GradientView
++ (Class)layerClass{return CAGradientLayer.class;}
+@end
+
+// Real Liquid Glass when the runtime and SDK have it; UIBlurEffect otherwise.
+static UIVisualEffect *RR69GlassEffect(BOOL interactive,BOOL clear){
+#if defined(__IPHONE_26_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_26_0
+    if(@available(iOS 26.0,*)){
+        UIGlassEffect *glass=[UIGlassEffect effectWithStyle:clear?UIGlassEffectStyleClear:UIGlassEffectStyleRegular];
+        glass.interactive=interactive;
+        if(!clear)glass.tintColor=[UIColor colorWithRed:24/255.0 green:28/255.0 blue:31/255.0 alpha:.35];
+        return glass;
+    }
+#else
+    Class cls=NSClassFromString(@"UIGlassEffect");
+    if(cls&&[cls respondsToSelector:@selector(effectWithStyle:)]){
+        id glass=((id(*)(id,SEL,NSInteger))objc_msgSend)(cls,@selector(effectWithStyle:),clear?1:0);
+        if([glass respondsToSelector:@selector(setInteractive:)])((void(*)(id,SEL,BOOL))objc_msgSend)(glass,@selector(setInteractive:),interactive);
+        if(!clear&&[glass respondsToSelector:@selector(setTintColor:)])((void(*)(id,SEL,id))objc_msgSend)(glass,@selector(setTintColor:),[UIColor colorWithRed:24/255.0 green:28/255.0 blue:31/255.0 alpha:.35]);
+        if(glass)return glass;
+    }
+#endif
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+}
+static BOOL RR69HasLiquidGlass(void){
+#if defined(__IPHONE_26_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_26_0
+    if(@available(iOS 26.0,*))return YES;
+#endif
+    return NSClassFromString(@"UIGlassEffect")!=nil;
+}
+static UIColor *RR69Solid(void){return [UIColor colorWithRed:24/255.0 green:28/255.0 blue:31/255.0 alpha:1];} // #181C1F
+
+#pragma mark - Icons
+static UIImage *RR69Symbol(NSString *name,CGFloat size,UIImageSymbolWeight weight){
+    UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:size weight:weight];
+    return [[UIImage systemImageNamed:name withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+// Instagram's "more" glyph: two rounded lines, the lower one shorter.
+static UIImage *RR69MenuGlyph(CGFloat size){
+    UIGraphicsImageRenderer *r=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(size,size)];
+    return [[r imageWithActions:^(UIGraphicsImageRendererContext *ctx){
+        CGContextRef c=ctx.CGContext;CGContextSetStrokeColorWithColor(c,UIColor.whiteColor.CGColor);CGContextSetLineWidth(c,size*.085);CGContextSetLineCap(c,kCGLineCapRound);
+        CGContextMoveToPoint(c,size*.14,size*.36);CGContextAddLineToPoint(c,size*.86,size*.36);
+        CGContextMoveToPoint(c,size*.14,size*.64);CGContextAddLineToPoint(c,size*.62,size*.64);CGContextStrokePath(c);
+    }] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+static NSArray<NSString *> *RR69TabSymbols(BOOL selected){
+    return selected?@[@"house.fill",@"person.2.fill",@"plus.app.fill",@"paperplane.fill",@"person.crop.circle.fill"]:@[@"house",@"person.2",@"plus.app",@"paperplane",@"person.crop.circle"];
+}
+static NSArray<NSString *> *RR69TabTitles(void){
+    return RR69Arabic()?@[@"الرئيسية",@"الأصدقاء",@"إنشاء",@"البريد الوارد",@"الملف الشخصي"]:@[@"Home",@"Friends",@"Create",@"Inbox",@"Profile"];
+}
+
+#pragma mark - Buttons
+@class RR69State;
+@interface RR69Button:UIControl
 @property(nonatomic,weak) UIView *native;
-@property(nonatomic,strong) UILabel *countLabel;
-@property(nonatomic,strong) UIView *dot;
-@property(nonatomic) BOOL rail;
-@property(nonatomic) BOOL nativeTouch;
+@property(nonatomic,weak) RR69State *owner;
+@property(nonatomic,strong) RR69ImageView *icon;
+@property(nonatomic,strong) RR69Label *countLabel;
+@property(nonatomic,strong) RR69View *dot;
+@property(nonatomic,strong) RR69EffectView *glass;
+@property(nonatomic) BOOL rail,nativeTouch,portal;
+@property(nonatomic) CGFloat iconSize;
+@property(nonatomic,copy) NSString *identifier;
+@property(nonatomic,copy) void (^onTap)(void);
 @property(nonatomic,copy) void (^fallback)(void);
 @end
+static BOOL RR69Invoke(UIView *v);
+static void RR69Haptic(void){
+    static UIImpactFeedbackGenerator *g;if(!g)g=[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    [g impactOccurred];[g prepare];
+}
 @implementation RR69Button
+RR69_PHYSICAL_LTR
 - (instancetype)initWithFrame:(CGRect)f {
     if((self=[super initWithFrame:f])){
-        self.tintColor=UIColor.whiteColor;self.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
-        self.imageView.contentMode=UIViewContentModeScaleAspectFit;
-        self.countLabel=[UILabel new];self.countLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];self.countLabel.textColor=UIColor.whiteColor;self.countLabel.textAlignment=NSTextAlignmentCenter;
-        self.countLabel.userInteractionEnabled=NO;self.countLabel.adjustsFontSizeToFitWidth=YES;self.countLabel.minimumScaleFactor=.7;[self addSubview:self.countLabel];
-        self.dot=[UIView new];self.dot.backgroundColor=[UIColor colorWithRed:1 green:.18 blue:.24 alpha:1];self.dot.layer.cornerRadius=3;self.dot.userInteractionEnabled=NO;self.dot.hidden=YES;[self addSubview:self.dot];
+        self.tintColor=UIColor.whiteColor;self.clipsToBounds=NO;self.exclusiveTouch=YES;
+        self.icon=[RR69ImageView new];self.icon.contentMode=UIViewContentModeScaleAspectFit;self.icon.userInteractionEnabled=NO;self.icon.tintColor=UIColor.whiteColor;
+        self.icon.layer.shadowColor=UIColor.blackColor.CGColor;self.icon.layer.shadowOpacity=.22;self.icon.layer.shadowRadius=3;self.icon.layer.shadowOffset=CGSizeZero;
+        [self addSubview:self.icon];
+        self.countLabel=[RR69Label new];self.countLabel.textColor=UIColor.whiteColor;self.countLabel.textAlignment=NSTextAlignmentCenter;
+        self.countLabel.userInteractionEnabled=NO;self.countLabel.adjustsFontSizeToFitWidth=YES;self.countLabel.minimumScaleFactor=.7;
+        self.countLabel.layer.shadowColor=UIColor.blackColor.CGColor;self.countLabel.layer.shadowOpacity=.25;self.countLabel.layer.shadowRadius=2;self.countLabel.layer.shadowOffset=CGSizeZero;
+        [self addSubview:self.countLabel];
+        self.dot=[RR69View new];self.dot.backgroundColor=[UIColor colorWithRed:1 green:.19 blue:.25 alpha:1];self.dot.userInteractionEnabled=NO;self.dot.hidden=YES;[self addSubview:self.dot];
+        [self addTarget:self action:@selector(touchDown) forControlEvents:UIControlEventTouchDown];
+        [self addTarget:self action:@selector(touchUp) forControlEvents:UIControlEventTouchUpOutside|UIControlEventTouchCancel];
         [self addTarget:self action:@selector(activate) forControlEvents:UIControlEventTouchUpInside];
     }return self;
 }
-- (void)activate {if(self.showsMenuAsPrimaryAction&&self.menu)return;if(!RR69Invoke(self.native)&&self.fallback)self.fallback();}
-- (CGRect)imageRectForContentRect:(CGRect)r {CGFloat s=self.rail?28:25;return CGRectMake((r.size.width-s)/2,self.rail?3:(r.size.height-s)/2,s,s);}
-- (void)layoutSubviews {[super layoutSubviews];self.countLabel.frame=CGRectMake(0,34,self.bounds.size.width,17);self.dot.frame=CGRectMake(CGRectGetMidX(self.bounds)+9,CGRectGetMidY(self.bounds)-15,6,6);}
+- (void)touchDown{[UIView animateWithDuration:.12 animations:^{self.icon.transform=CGAffineTransformMakeScale(.88,.88);}];}
+- (void)touchUp{[UIView animateWithDuration:.35 delay:0 usingSpringWithDamping:.6 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{self.icon.transform=CGAffineTransformIdentity;} completion:nil];}
+- (void)activate {
+    [self touchUp];RR69Haptic();
+    if(self.onTap)self.onTap();
+    if(!RR69Invoke(self.native)&&self.fallback)self.fallback();
+}
+- (void)setIconImage:(UIImage *)image{self.icon.image=image;}
+// Explicit physical layout. Rail: icon on top, count below. Bar: icon centered.
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGSize b=self.bounds.size;CGFloat s=self.iconSize>0?self.iconSize:26;
+    if(self.rail){
+        RR69Place(self.icon,CGRectMake((b.width-s)/2,0,s,s));
+        RR69Place(self.countLabel,CGRectMake((b.width-64)/2,s+4,64,16));
+        if(self.glass)RR69Place(self.glass,CGRectMake((b.width-(s+14))/2,-7,s+14,s+14));
+    } else {
+        RR69Place(self.icon,CGRectMake((b.width-s)/2,(b.height-s)/2,s,s));
+        RR69Place(self.countLabel,CGRectZero);
+    }
+    RR69Place(self.dot,CGRectMake(b.width/2+s*.32,b.height/2+s*.30,6,6));self.dot.layer.cornerRadius=3;
+}
+@end
+
+#pragma mark - State
+@interface RR69Surface:RR69View
+@property(nonatomic,weak) RR69State *owner;
 @end
 @interface RR69State:NSObject
 @property(nonatomic,strong) RR69Surface *surface;
-@property(nonatomic,strong) UIView *dock,*selection,*menuPanel;
-@property(nonatomic,strong) UIButton *expandButton;
-@property(nonatomic) CGRect expandedFrame;
-@property(nonatomic) NSUInteger activeTab;
-@property(nonatomic) BOOL minimized;
-@property(nonatomic) RR69ScrollMode scrollMode;
-@property(nonatomic,strong) RR69Button *menuSave,*menuMore;
+@property(nonatomic,strong) RR69View *dock,*rail,*selection,*solid;
+@property(nonatomic,strong) RR69EffectView *glass;
+@property(nonatomic,strong) RR69GradientView *gradient;
+@property(nonatomic,strong) RR69Button *circleButton;
 @property(nonatomic,strong) NSMutableArray<RR69Button *> *tabs,*actions,*top;
-@property(nonatomic,strong) NSMapTable<UIView *,NSNumber *> *hidden;
+@property(nonatomic,strong) RR69ImageView *music;
+@property(nonatomic,strong) NSMapTable<UIView *,id> *masks;
 @property(nonatomic,strong) NSMapTable<UIView *,NSDictionary *> *moves;
 @property(nonatomic,strong) NSMapTable<UIView *,UIGestureRecognizer *> *observers;
-@property(nonatomic) NSUInteger tracking;
-@property(nonatomic) NSUInteger scrollGeneration;
-@property(nonatomic) BOOL collapsed;
+@property(nonatomic) CGRect fullDock,swallowBar,swallowRail;
+@property(nonatomic) NSUInteger activeTab,tracking,scrollGeneration;
+@property(nonatomic) BOOL collapsed,feed,backgroundApplied;
+@property(nonatomic) RR69ScrollMode scrollMode;
+@property(nonatomic) RR69BarBackground background;
+@property(nonatomic) CGFloat unit;
+@property(nonatomic) CFTimeInterval lastHomeTap;
+@property(nonatomic,copy) NSString *mappingMethod;
 @property(nonatomic,copy) void (^afterTouch)(void);
-@property(nonatomic,weak) UIView *menuSource,*saveSource;
-@property(nonatomic,weak) UIView *bar,*rail,*search;
-@property(nonatomic,strong) UIImageView *music;
+@property(nonatomic,weak) UIView *bar,*fakeBar,*search,*header;
 @end
 @implementation RR69State @end
+
+#pragma mark - Touch portal for gesture-only native controls
 @interface RR69Observer:UIGestureRecognizer<UIGestureRecognizerDelegate>
 @property(nonatomic,weak) RR69State *owner;
+@property(nonatomic,weak) RR69Button *button;
 @property(nonatomic) BOOL observing;
 @property(nonatomic,strong) NSMutableSet *outstanding;
 @end
+static void RR69Layout(RR69State *s,BOOL animated);
 @implementation RR69Observer
 - (instancetype)init {if((self=[super initWithTarget:nil action:nil])){self.outstanding=[NSMutableSet new];self.delegate=self;self.cancelsTouchesInView=NO;self.delaysTouchesBegan=NO;self.delaysTouchesEnded=NO;}return self;}
 - (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)other{return NO;}
 - (BOOL)canBePreventedByGestureRecognizer:(UIGestureRecognizer *)other{return NO;}
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other{return YES;}
-- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self.outstanding unionSet:touches];if(!self.observing){self.owner.tracking++;self.observing=YES;self.state=UIGestureRecognizerStateBegan;}}
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self.outstanding unionSet:touches];if(!self.observing){self.owner.tracking++;self.observing=YES;self.state=UIGestureRecognizerStateBegan;[self.button touchDown];}}
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {self.state=UIGestureRecognizerStateChanged;}
-- (void)finish {if(self.observing&&self.owner.tracking)self.owner.tracking--;if(self.observing&&(self.view==self.owner.menuSave.native||self.view==self.owner.menuMore.native))self.owner.menuPanel.hidden=YES;self.observing=NO;[self.outstanding removeAllObjects];if(!self.owner.tracking){[self.owner.bar setNeedsLayout];void (^pending)(void)=self.owner.afterTouch;self.owner.afterTouch=nil;if(pending){__weak RR69State *weakOwner=self.owner;dispatch_async(dispatch_get_main_queue(),^{RR69State *owner=weakOwner;if(owner.tracking)owner.afterTouch=pending;else pending();});}}}
-- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self.outstanding minusSet:touches];if(!self.outstanding.count){[self finish];self.state=UIGestureRecognizerStateEnded;}}
-- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self.outstanding minusSet:touches];if(!self.outstanding.count){[self finish];self.state=UIGestureRecognizerStateCancelled;}}
-- (void)reset {[self finish];[super reset];}
+- (void)finish:(BOOL)ended {
+    if(self.observing&&self.owner.tracking)self.owner.tracking--;
+    BOOL was=self.observing;self.observing=NO;[self.outstanding removeAllObjects];
+    if(was){RR69Button *b=self.button;[b touchUp];if(ended&&b){RR69Haptic();if(b.onTap)b.onTap();}}
+    if(!self.owner.tracking){void (^pending)(void)=self.owner.afterTouch;self.owner.afterTouch=nil;
+        if(pending){__weak RR69State *weakOwner=self.owner;dispatch_async(dispatch_get_main_queue(),^{RR69State *o=weakOwner;if(o.tracking)o.afterTouch=pending;else pending();});}}
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self.outstanding minusSet:touches];if(!self.outstanding.count){[self finish:YES];self.state=UIGestureRecognizerStateEnded;}}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self.outstanding minusSet:touches];if(!self.outstanding.count){[self finish:NO];self.state=UIGestureRecognizerStateCancelled;}}
+- (void)reset {if(self.observing)[self finish:NO];[super reset];}
 @end
+// Only target/action controls are invoked directly. Gesture-only natives get the real touch.
+static BOOL RR69TakesActions(UIView *v){
+    if(![v isKindOfClass:UIControl.class]||!((UIControl *)v).enabled)return NO;
+    UIControl *c=(UIControl *)v;UIControlEvents events=c.allControlEvents;
+    if(!(events&(UIControlEventTouchUpInside|UIControlEventPrimaryActionTriggered|UIControlEventTouchDown)))return NO;
+    for(id target in c.allTargets){id t=[target isKindOfClass:NSNull.class]?nil:target;
+        if([c actionsForTarget:t forControlEvent:UIControlEventTouchUpInside].count||[c actionsForTarget:t forControlEvent:UIControlEventPrimaryActionTriggered].count||[c actionsForTarget:t forControlEvent:UIControlEventTouchDown].count)return YES;}
+    return NO;
+}
+static BOOL RR69Invoke(UIView *v){
+    if(!v||!v.window)return NO;
+    if(RR69TakesActions(v)){
+        UIControl *c=(id)v;UIControlEvents events=c.allControlEvents;
+        if(events&UIControlEventTouchDown)[c sendActionsForControlEvents:UIControlEventTouchDown];
+        if(events&UIControlEventTouchUpInside)[c sendActionsForControlEvents:UIControlEventTouchUpInside];
+        else if(events&UIControlEventPrimaryActionTriggered)[c sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+        return YES;
+    }
+    return [v accessibilityActivate];
+}
 static void RR69Move(RR69State *s,UIView *native,CGRect target,UIView *coordinates){
     if(!native.superview)return;
     RR69Observer *active=(id)[s.observers objectForKey:native];if(active.observing)return;
-    if(![s.moves objectForKey:native])[s.moves setObject:@{@"tx":[NSValue valueWithCGAffineTransform:native.transform],@"bounds":[NSValue valueWithCGRect:native.bounds],@"center":[NSValue valueWithCGPoint:native.center],@"bg":native.backgroundColor?:(id)NSNull.null} forKey:native];
+    if(![s.moves objectForKey:native])[s.moves setObject:@{@"tx":[NSValue valueWithCGAffineTransform:native.transform]} forKey:native];
     NSDictionary *record=[s.moves objectForKey:native];native.transform=[record[@"tx"] CGAffineTransformValue];
     CGPoint center=[coordinates convertPoint:CGPointMake(CGRectGetMidX(target),CGRectGetMidY(target)) toView:native.superview];
-    CGPoint old=native.center;CGRect local=[coordinates convertRect:target toView:native.superview];
-    CGAffineTransform tx=CGAffineTransformMakeScale(local.size.width/MAX(1,native.bounds.size.width),local.size.height/MAX(1,native.bounds.size.height));tx.tx=center.x-old.x;tx.ty=center.y-old.y;native.transform=tx;native.backgroundColor=UIColor.clearColor;
-    if(![s.observers objectForKey:native]){RR69Observer *observer=[RR69Observer new];observer.owner=s;[native addGestureRecognizer:observer];[s.observers setObject:observer forKey:native];}
+    CGRect local=[coordinates convertRect:target toView:native.superview];CGPoint old=native.center;
+    CGAffineTransform tx=CGAffineTransformMakeScale(local.size.width/MAX(1,native.bounds.size.width),local.size.height/MAX(1,native.bounds.size.height));
+    tx.tx=center.x-old.x;tx.ty=center.y-old.y;native.transform=tx;
 }
-static UIView *RR69Hit(RR69Surface *surface,UIView *candidate,CGPoint p,UIEvent *event){
-    if(candidate==surface){
-        // Old tab portals must not activate invisible native tabs behind the circle.
-        if(surface.owner.minimized&&CGRectContainsPoint(surface.owner.expandedFrame,p))return surface;
+static void RR69Observe(RR69State *s,RR69Button *b){
+    UIView *native=b.native;if(!native)return;
+    RR69Observer *o=(id)[s.observers objectForKey:native];
+    if(!o){o=[RR69Observer new];o.owner=s;[native addGestureRecognizer:o];[s.observers setObject:o forKey:native];}
+    if(!o.observing)o.button=b;
+}
+@implementation RR69Surface
+RR69_PHYSICAL_LTR
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+    UIView *candidate=[super hitTest:p withEvent:e];RR69State *s=self.owner;
+    if(candidate==self||candidate==nil){
+        // The masked native bar and rail stay hittable. Swallow taps there so an
+        // invisible native control never fires from a miss next to our buttons.
+        if(CGRectContainsPoint(s.swallowBar,p)||(s.feed&&CGRectContainsPoint(s.swallowRail,p)))return self;
         return nil;
     }
-    UIView *v=candidate;while(v&&v!=surface&&![v isKindOfClass:RR69Button.class])v=v.superview;
+    UIView *v=candidate;while(v&&v!=self&&![v isKindOfClass:RR69Button.class])v=v.superview;
     if([v isKindOfClass:RR69Button.class]){
         RR69Button *b=(id)v;
-        if(b.nativeTouch&&b.native.window){
-            RR69Observer *active=(id)[surface.owner.observers objectForKey:b.native];
-            if(active.observing){CGPoint local=[surface convertPoint:p toView:b.native];if([b.native pointInside:local withEvent:event])return [b.native hitTest:local withEvent:event]?:b.native;return surface;}
-            CGRect target=[b convertRect:b.bounds toView:surface];RR69Move(surface.owner,b.native,target,surface);
-            UIView *hit=[b.native hitTest:[surface convertPoint:p toView:b.native] withEvent:event];
+        if(b.portal&&b.native.window){
+            RR69Observer *active=(id)[s.observers objectForKey:b.native];
+            if(active.observing){CGPoint local=[self convertPoint:p toView:b.native];return [b.native hitTest:local withEvent:e]?:b.native;}
+            RR69Move(s,b.native,[b convertRect:b.bounds toView:self],self);RR69Observe(s,b);
+            UIView *hit=[b.native hitTest:[self convertPoint:p toView:b.native] withEvent:e];
             if(hit)return hit;
         }
     }
     return candidate;
 }
-static BOOL RR69Tracking(UIWindow *w);
+@end
 static const void *RR69Key=&RR69Key;
 static BOOL RR69Tracking(UIWindow *w){return ((RR69State *)objc_getAssociatedObject(w,RR69Key)).tracking>0;}
-static void RR69Release(RR69State *s) {
-    for(UIView *v in s.moves.keyEnumerator.allObjects){NSDictionary *r=[s.moves objectForKey:v];v.transform=CGAffineTransformIdentity;v.bounds=[r[@"bounds"] CGRectValue];v.center=[r[@"center"] CGPointValue];v.transform=[r[@"tx"] CGAffineTransformValue];v.backgroundColor=r[@"bg"]==NSNull.null?nil:r[@"bg"];}
+static void RR69Mask(RR69State *s,UIView *v){
+    if(!v||[v isKindOfClass:RR69View.class])return;
+    if(![s.masks objectForKey:v]){[s.masks setObject:v.layer.mask?:(id)NSNull.null forKey:v];}
+    if(![v.layer.mask.name isEqualToString:@"rr69.mask"]){CALayer *m=[CALayer layer];m.name=@"rr69.mask";m.frame=CGRectZero;v.layer.mask=m;}
+}
+static void RR69Release(RR69State *s){
+    for(UIView *v in s.moves.keyEnumerator.allObjects){NSDictionary *r=[s.moves objectForKey:v];v.transform=[r[@"tx"] CGAffineTransformValue];}
     [s.moves removeAllObjects];
-    for(UIView *v in s.hidden.keyEnumerator.allObjects)v.alpha=[[s.hidden objectForKey:v] doubleValue];
-    [s.hidden removeAllObjects];
+    for(UIView *v in s.masks.keyEnumerator.allObjects){id m=[s.masks objectForKey:v];if([v.layer.mask.name isEqualToString:@"rr69.mask"])v.layer.mask=m==NSNull.null?nil:m;}
+    [s.masks removeAllObjects];
 }
-static void RR69DockLayout(RR69State *s){
-    if(s.tracking)return;
-    s.dock.transform=CGAffineTransformIdentity;
-    BOOL circle=s.scrollMode==RR69ScrollCircle&&s.minimized;
-    CGRect full=s.expandedFrame;
-    s.dock.frame=circle?CGRectMake(CGRectGetMaxX(full)-56,CGRectGetMaxY(full)-56,56,56):full;
-    s.dock.layer.cornerRadius=circle?28:30;
-    s.selection.hidden=circle;
-    for(RR69Button *tab in s.tabs){tab.hidden=circle;tab.accessibilityElementsHidden=circle;}
-    s.expandButton.hidden=!circle;s.expandButton.frame=s.dock.bounds;
-    RR69Button *selected=s.tabs[MIN(s.activeTab,s.tabs.count-1)];
-    [s.expandButton setImage:selected.currentImage forState:UIControlStateNormal];
-    s.expandButton.accessibilityValue=selected.accessibilityLabel;
-    s.dock.transform=!circle&&s.scrollMode==RR69ScrollLight&&s.collapsed?CGAffineTransformMakeScale(.84,.84):CGAffineTransformIdentity;
+
+#pragma mark - Native discovery
+static BOOL RR69Visible(UIView *v){
+    if(!v.window)return NO;
+    for(UIView *a=v;a;a=a.superview)if(a.hidden||a.alpha<.01)return NO;
+    return !CGRectIsEmpty(CGRectIntersection([v convertRect:v.bounds toView:v.window],v.window.bounds));
 }
-static void TTReference69Expand(RR69State *s){
-    if(s.tracking){__weak RR69State *weak=s;s.afterTouch=^{TTReference69Expand(weak);};return;}
-    s.minimized=NO;RR69DockLayout(s);[s.bar setNeedsLayout];
+static void RR69Find(UIView *v,NSMutableDictionary *d,NSMutableArray *maskAll,NSUInteger depth,NSUInteger *budget){
+    if(!*budget||depth>60||[v isKindOfClass:RR69Surface.class])return;--*budget;
+    NSString *n=NSStringFromClass(v.class);
+    // Every native rail, music disc and feed header is masked, including the next and
+    // previous cells, so none of them flashes during a swipe.
+    if([@[@"TTKFeedRightInteractionStackView",@"AWEPlayInteractionMusicView",@"TikTokFeedTabControl",@"TTKSearchEntranceButton",@"TTKFeedTabCornerItemView",@"TTKFakeTabBar"] containsObject:n])[maskAll addObject:v];
+    if(RR69Visible(v)){
+        if([n isEqualToString:@"TTKTabBar"])d[@"bar"]=v;
+        if([n isEqualToString:@"TTKFakeTabBar"]&&[v isKindOfClass:UITabBar.class])d[@"fake"]=v;
+        if([n isEqualToString:@"TTKSearchEntranceButton"])d[@"search"]=v;
+        if([n isEqualToString:@"TTKFeedRightInteractionStackView"]){
+            UIWindow *w=v.window;CGRect r=[v convertRect:v.bounds toView:w];
+            // The settled feed cell's rail is the one whose centre is on screen.
+            if(CGRectContainsPoint(w.bounds,CGPointMake(CGRectGetMidX(r),CGRectGetMidY(r)))&&!d[@"rail"])d[@"rail"]=v;
+        }
+        if([n isEqualToString:@"TikTokFeedTabControl"])d[@"title"]=v;
+        if([n isEqualToString:@"AWEPlayInteractionMusicView"]&&!d[@"music"])d[@"music"]=v;
+        if([@[@"AWEPlayInteractionMoreView",@"AWEFeedMoreButton",@"TTKFeedMoreButton"] containsObject:n])d[@"more"]=v;
+    }
+    for(UIView *c in [v.subviews copy])RR69Find(c,d,maskAll,depth+1,budget);
 }
-@interface RR69ExpandTarget:NSObject
-@property(nonatomic,weak) RR69State *owner;
-- (void)expand;
-@end
-@implementation RR69ExpandTarget
-- (void)expand {TTReference69Expand(self.owner);}
-@end
+static void RR69RailButtons(UIView *v,NSMutableDictionary *d,NSUInteger depth){
+    if(!v||depth>12)return;
+    if([NSStringFromClass(v.class) isEqualToString:@"AWEFeedVideoButton"]){
+        NSMutableString *id_=[NSMutableString new];
+        for(NSString *key in @[@"imageNameString",@"accessibilityIdentifier",@"accessibilityLabel"]){id x=JKObject(v,key);if([x isKindOfClass:NSString.class])[id_ appendFormat:@" %@",x];}
+        NSString *low=id_.lowercaseString;
+        if([low containsString:@"repost"]||[low containsString:@"إعادة نشر"]||[low containsString:@"اعادة نشر"]){if(!d[@"repost"])d[@"repost"]=v;}
+        else if([low containsString:@"more"]||[low containsString:@"ellipsis"]){if(!d[@"more"])d[@"more"]=v;}
+        else {
+            JKKind kind=JKKindOf(v);NSString *k=kind==JKKindLike?@"like":kind==JKKindComment?@"comment":kind==JKKindSave?@"save":kind==JKKindShare?@"share":nil;
+            if(k&&!d[k])d[k]=v;
+        }
+    }
+    for(UIView *c in v.subviews)RR69RailButtons(c,d,depth+1);
+}
+// Identity of a native tab control from stable strings it carries: identifiers,
+// string properties, image names and its own title label. No positions.
+static void RR69Strings(UIView *v,NSMutableString *out,NSUInteger depth){
+    if(!v||depth>4)return;
+    for(NSString *key in @[@"accessibilityIdentifier",@"accessibilityLabel",@"imageNameString",@"identifier",@"itemIdentifier",@"tabIdentifier",@"tabName",@"tabType",@"name",@"title",@"text"]){
+        id x=JKObject(v,key);if([x isKindOfClass:NSString.class]&&[x length])[out appendFormat:@" %@",x];
+    }
+    for(UIView *c in v.subviews)RR69Strings(c,out,depth+1);
+}
+static NSInteger RR69TabFromString(NSString *raw){
+    NSString *s=[raw stringByFoldingWithOptions:NSDiacriticInsensitiveSearch|NSCaseInsensitiveSearch locale:nil].lowercaseString;
+    NSArray *table=@[
+        @[@(RR69TabProfile),@[@"profile",@"tab_me",@"metab",@"الملف الشخصي",@"الملف",@"حسابي",@"profil",@"perfil"]],
+        @[@(RR69TabInbox),@[@"inbox",@"message",@"البريد",@"الوارد",@"صندوق",@"الرسائل",@"posteingang",@"boite",@"bandeja"]],
+        @[@(RR69TabFriends),@[@"friend",@"الأصدقاء",@"الاصدقاء",@"أصدقاء",@"اصدقاء",@"freunde",@"amis",@"amigos"]],
+        @[@(RR69TabHome),@[@"home",@"الرئيسية",@"الرئيسيه",@"startseite",@"accueil",@"inicio"]]];
+    for(NSArray *row in table)for(NSString *k in row[1]){
+        if([s containsString:k])return [row[0] integerValue];
+    }
+    return NSNotFound;
+}
+static NSString *RR69TitleText(UIView *v,NSUInteger depth){
+    if(!v||depth>4)return nil;
+    if([v isKindOfClass:UILabel.class]&&((UILabel *)v).text.length)return ((UILabel *)v).text;
+    for(UIView *c in v.subviews){NSString *t=RR69TitleText(c,depth+1);if(t)return t;}
+    return nil;
+}
+// Returns natives indexed by RR69Tab (NSNull when missing).
+static NSArray *RR69MapTabs(UIView *bar,UITabBar *fake,NSString **method,NSString **evidence){
+    NSMutableArray *buttons=[NSMutableArray new];UIView *plus=nil;
+    for(UIView *v in bar.subviews){NSString *n=NSStringFromClass(v.class);
+        if([n isEqualToString:@"TTKTabBarButton"])[buttons addObject:v];
+        else if([n isEqualToString:@"AWETabBarPlusButton"])plus=v;}
+    NSMutableArray *out=[@[NSNull.null,NSNull.null,plus?:NSNull.null,NSNull.null,NSNull.null] mutableCopy];
+    NSMutableString *ev=[NSMutableString new];
+    if(buttons.count!=4||!plus){*method=@"missing";*evidence=[NSString stringWithFormat:@"buttons=%lu plus=%d",(unsigned long)buttons.count,plus!=nil];return out;}
+    // 1. Stable identity strings.
+    NSMutableDictionary *byIdentity=[NSMutableDictionary new];
+    for(UIView *b in buttons){NSMutableString *str=[NSMutableString new];RR69Strings(b,str,0);[ev appendFormat:@"[%@]",str];
+        NSInteger t=RR69TabFromString(str);if(t!=NSNotFound&&!byIdentity[@(t)])byIdentity[@(t)]=b;}
+    if(byIdentity.count==4){for(NSNumber *k in byIdentity)out[k.integerValue]=byIdentity[k];*method=@"identity";*evidence=ev;return out;}
+    // 2. Title equality with the logical item order of TTKFakeTabBar (Home, Friends, Inbox, Profile).
+    if(fake.items.count==4){
+        NSMutableDictionary *byTitle=[NSMutableDictionary new];
+        for(UIView *b in buttons){NSString *t=RR69TitleText(b,0);if(!t.length)t=b.accessibilityLabel;
+            for(NSUInteger i=0;i<4;i++)if(t.length&&[fake.items[i].title isEqualToString:t]){NSInteger tab=i<2?i:i+1;if(!byTitle[@(tab)])byTitle[@(tab)]=b;}}
+        if(byTitle.count==4){for(NSNumber *k in byTitle)out[k.integerValue]=byTitle[k];*method=@"fake-bar-title";*evidence=ev;return out;}
+    }
+    // 3. Logical subview order (insertion order is not mirrored by RTL layout).
+    NSInteger logical[4]={RR69TabHome,RR69TabFriends,RR69TabInbox,RR69TabProfile};
+    for(NSUInteger i=0;i<4;i++)out[logical[i]]=buttons[i];
+    *method=@"subview-order";*evidence=ev;return out;
+}
+static BOOL RR69Badge(UIView *v,NSUInteger depth){
+    if(!v||depth>5)return NO;
+    if(!v.hidden&&v.alpha>.01&&[NSStringFromClass(v.class).lowercaseString containsString:@"unreaddot"])return YES;
+    for(UIView *c in v.subviews)if(RR69Badge(c,depth+1))return YES;return NO;
+}
+static UIImage *RR69FirstImage(UIView *v,NSUInteger depth){
+    if(!v||depth>6)return nil;
+    if([v isKindOfClass:UIImageView.class]&&((UIImageView *)v).image)return ((UIImageView *)v).image;
+    for(UIView *c in v.subviews){UIImage *im=RR69FirstImage(c,depth+1);if(im)return im;}return nil;
+}
+static UIScrollView *RR69FeedScroll(UIWindow *w){
+    UIScrollView *best=nil;CGFloat bestArea=0;NSMutableArray *q=[NSMutableArray arrayWithObject:w];
+    for(NSUInteger i=0;i<q.count&&i<4000;i++){UIView *v=q[i];
+        if([v isKindOfClass:UIScrollView.class]&&RR69Visible(v)){
+            NSString *n=NSStringFromClass(v.class).lowercaseString;UIScrollView *sv=(id)v;
+            if([n containsString:@"feed"]&&![n containsString:@"comment"]&&sv.contentSize.height>sv.bounds.size.height){
+                CGFloat a=sv.bounds.size.width*sv.bounds.size.height;if(a>bestArea){best=sv;bestArea=a;}}
+        }
+        if(![v isKindOfClass:RR69Surface.class])[q addObjectsFromArray:v.subviews];}
+    return best;
+}
+
+#pragma mark - Layout and scroll motion
+static CGFloat RR69K(RR69State *s){return s.unit>0?s.unit:1;}
+static CGRect RR69DockRect(RR69State *s){
+    CGRect full=s.fullDock;
+    if(s.scrollMode==RR69ScrollCircle&&s.collapsed&&s.feed){CGFloat d=full.size.height;return CGRectMake(CGRectGetMaxX(full)-d,full.origin.y,d,d);}
+    return full;
+}
+static void RR69ApplyMotion(RR69State *s){
+    CGFloat H=s.surface.bounds.size.height,W=s.surface.bounds.size.width;
+    BOOL c=s.collapsed&&s.feed;RR69ScrollMode m=s.scrollMode;
+    CGAffineTransform dockT=CGAffineTransformIdentity,railT=CGAffineTransformIdentity;CGFloat dockA=1,railA=1;
+    if(c&&(m==RR69ScrollLight||m==RR69ScrollCircle)){railT=CGAffineTransformMakeScale(.84,.84);if(m==RR69ScrollLight)dockT=CGAffineTransformMakeScale(.84,.84);}
+    if(c&&m==RR69ScrollHide){dockT=CGAffineTransformMakeTranslation(0,H-CGRectGetMinY(s.fullDock)+8);railT=CGAffineTransformMakeTranslation(W-(s.rail.center.x-s.rail.bounds.size.width/2)+8,0);dockA=0;railA=0;}
+    if(c&&m==RR69ScrollFade){dockA=.3;railA=.3;}
+    s.dock.transform=dockT;s.rail.transform=railT;s.dock.alpha=dockA;s.rail.alpha=railA;
+    BOOL circle=m==RR69ScrollCircle&&c;
+    s.circleButton.alpha=circle?1:0;s.circleButton.userInteractionEnabled=circle;s.circleButton.accessibilityElementsHidden=!circle;
+    s.selection.alpha=circle?0:1;
+    for(RR69Button *t in s.tabs){t.alpha=circle?0:1;t.userInteractionEnabled=!circle;t.accessibilityElementsHidden=circle;}
+}
+static void RR69Layout(RR69State *s,BOOL animated){
+    void (^work)(void)=^{
+        CGRect dock=RR69DockRect(s);CGFloat k=RR69K(s);
+        RR69Place(s.dock,dock);CGFloat radius=dock.size.height/2;s.dock.layer.cornerRadius=radius;
+        CGRect inner=(CGRect){CGPointZero,dock.size};
+        RR69Place(s.glass,inner);s.glass.layer.cornerRadius=radius;RR69Place(s.solid,inner);s.solid.layer.cornerRadius=radius;
+        RR69Place(s.circleButton,inner);
+        CGFloat slot=s.fullDock.size.width/5,h=s.fullDock.size.height;
+        for(NSUInteger i=0;i<s.tabs.count;i++)RR69Place(s.tabs[i],CGRectMake(slot*i,0,slot,h));
+        CGFloat selH=48*k,selW=MIN(slot+6*k,82*k);
+        RR69Place(s.selection,CGRectMake(slot*s.activeTab+(slot-selW)/2,(h-selH)/2,selW,selH));s.selection.layer.cornerRadius=selH/2;
+        RR69ApplyMotion(s);
+    };
+    if(animated)[UIView animateWithDuration:.5 delay:0 usingSpringWithDamping:.8 initialSpringVelocity:.3 options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState animations:work completion:nil];
+    else [UIView performWithoutAnimation:work];
+}
+static void RR69SetCollapsed(RR69State *s,BOOL collapsed){
+    if(s.collapsed==collapsed)return;
+    if(s.tracking){__weak RR69State *weak=s;s.afterTouch=^{RR69SetCollapsed(weak,collapsed);};return;}
+    s.collapsed=collapsed;RR69Layout(s,YES);
+}
 static void RR69Scroll(UIScrollView *scroll,CGPoint previous){
     RR69State *s=objc_getAssociatedObject(scroll.window,RR69Key);
-    if(!s||s.tracking||!s.rail.window||(!scroll.dragging&&!scroll.decelerating))return;
+    if(!s||s.tracking||!s.feed||(!scroll.dragging&&!scroll.decelerating))return;
     CGFloat dx=scroll.contentOffset.x-previous.x,dy=scroll.contentOffset.y-previous.y;
     if(fabs(dy)<.5||fabs(dy)<=fabs(dx)||scroll.contentSize.height<=scroll.bounds.size.height)return;
     // Only the outer vertical feed pager, never comments, carousels or nested lists.
@@ -170,199 +484,215 @@ static void RR69Scroll(UIScrollView *scroll,CGPoint previous){
         if([name containsString:@"feed"])feed=YES;
     }
     if(!feed)return;
-    // Ignore bounce-back at either edge. UIKit increasing contentOffset.y is down.
     CGFloat bottom=MAX(-scroll.adjustedContentInset.top,scroll.contentSize.height-scroll.bounds.size.height+scroll.adjustedContentInset.bottom);
-    if(scroll.contentOffset.y < -scroll.adjustedContentInset.top || scroll.contentOffset.y>bottom)return;
+    if(scroll.contentOffset.y< -scroll.adjustedContentInset.top||scroll.contentOffset.y>bottom)return; // edge bounce
     RR69ScrollMode mode=RR69Mode();
-    if(mode!=s.scrollMode){s.scrollMode=mode;s.minimized=NO;s.collapsed=NO;++s.scrollGeneration;}
-    if(mode==RR69ScrollNone){RR69DockLayout(s);return;}
-    if(mode==RR69ScrollCircle){s.minimized=dy>0;RR69DockLayout(s);return;}
-    s.collapsed=YES;NSUInteger generation=++s.scrollGeneration;
-    // Keep the expansion control hittable during an interrupted light-mode animation.
-    [UIView animateWithDuration:.16 delay:0 options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState animations:^{RR69DockLayout(s);} completion:nil];
-    __weak RR69State *weak=s;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-        RR69State *state=weak;if(!state||state.scrollGeneration!=generation)return;state.collapsed=NO;
-        if(!state.tracking)[UIView animateWithDuration:.2 delay:0 options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState animations:^{RR69DockLayout(state);} completion:nil];
+    if(mode!=s.scrollMode){s.scrollMode=mode;s.collapsed=NO;RR69Layout(s,NO);}
+    if(mode==RR69ScrollNone)return; // Default: fixed, no motion at all.
+    // UIKit: increasing contentOffset.y means the user scrolls DOWN to the next video.
+    if(mode==RR69ScrollFade)RR69SetCollapsed(s,YES);
+    else RR69SetCollapsed(s,dy>0);
+    if(mode==RR69ScrollHide)return; // Hide comes back only when the user scrolls up.
+    NSUInteger generation=++s.scrollGeneration;__weak RR69State *weak=s;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.22*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        RR69State *st=weak;if(!st||st.scrollGeneration!=generation)return;RR69SetCollapsed(st,NO); // scrolling stopped
     });
 }
-static void RR69Hide(RR69State *s,UIView *v){if(!v)return;if(![s.hidden objectForKey:v])[s.hidden setObject:@(v.alpha) forKey:v];v.alpha=0;}
-static void RR69Paint(RR69State *s,UIView *v,NSUInteger depth){
-    if(depth>8)return;
-    if([v isKindOfClass:UIImageView.class]||[v isKindOfClass:UILabel.class]||[NSStringFromClass(v.class) isEqualToString:@"TTGActionGlyph"]){RR69Hide(s,v);return;}
-    for(UIView *c in [v.subviews copy])RR69Paint(s,c,depth+1);
+
+#pragma mark - Build
+static RR69Button *RR69Make(RR69State *s,UIView *parent,NSString *identifier,UIImage *image,CGFloat iconSize,BOOL rail){
+    RR69Button *b=[RR69Button new];b.owner=s;b.rail=rail;b.iconSize=iconSize;b.identifier=identifier;b.accessibilityIdentifier=[@"reelsv2." stringByAppendingString:identifier];
+    [b setIconImage:image];
+    b.countLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [parent addSubview:b];return b;
 }
-static BOOL RR69Visible(UIView *v) {
-    if(!v.window)return NO;
-    for(UIView *a=v;a;a=a.superview)if(a.hidden||a.alpha<.01)return NO;
-    return !CGRectIsEmpty(CGRectIntersection([v convertRect:v.bounds toView:v.window],v.window.bounds));
-}
-static void RR69Find(UIView *v,NSMutableDictionary *d,NSUInteger depth,NSUInteger *budget) {
-    if(!*budget||depth>60||[v isKindOfClass:RR69Surface.class])return;--*budget;
-    NSString *n=NSStringFromClass(v.class);
-    if(RR69Visible(v)){
-        if([n isEqualToString:@"TTKTabBar"])d[@"bar"]=v;
-        if([n isEqualToString:@"TTKSearchEntranceButton"])d[@"search"]=v;
-        if([n isEqualToString:@"TTKFeedRightInteractionStackView"])d[@"rail"]=v;
-        if([n isEqualToString:@"TikTokFeedTabControl"])d[@"title"]=v;
-        if([n isEqualToString:@"AWEPlayInteractionMusicView"])d[@"music"]=v;
-        if([@[@"AWEPlayInteractionMoreView",@"AWEFeedMoreButton",@"TTKFeedMoreButton"] containsObject:n])d[@"more"]=v;
-        if([n isEqualToString:@"AWEFeedVideoButton"]){
-            JKKind kind=JKKindOf(v);
-            if(kind==JKKindLike)d[@"like"]=v;
-            if(kind==JKKindComment)d[@"comment"]=v;
-            if(kind==JKKindSave)d[@"save"]=v;
-            if(kind==JKKindShare)d[@"share"]=v;
-            NSString *imageName=JKObject(v,@"imageNameString");if([imageName isKindOfClass:NSString.class]&&([imageName.lowercaseString containsString:@"more"]||[imageName.lowercaseString containsString:@"ellipsis"]))d[@"more"]=v;
-        }
-    }
-    for(UIView *c in [v.subviews copy])RR69Find(c,d,depth+1,budget);
-}
-static RR69Button *RR69Make(UIView *parent,NSString *symbol,NSString *label,BOOL rail){
-    RR69Button *b=[RR69Button new];b.rail=rail;b.nativeTouch=YES;b.accessibilityLabel=label;
-    UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:rail?28:25 weight:UIImageSymbolWeightRegular];
-    UIImage *image=symbol.length?[UIImage systemImageNamed:symbol withConfiguration:cfg]:nil;
-    if([symbol isEqualToString:@"line.2.horizontal"]){
-        UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(28,28)];
-        image=[[renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx){
-            CGContextRef c=ctx.CGContext;CGContextSetStrokeColorWithColor(c,UIColor.whiteColor.CGColor);CGContextSetLineWidth(c,2);CGContextSetLineCap(c,kCGLineCapRound);
-            CGContextMoveToPoint(c,4,10);CGContextAddLineToPoint(c,24,10);CGContextMoveToPoint(c,4,18);CGContextAddLineToPoint(c,24,18);CGContextStrokePath(c);
-        }] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    }
-    [b setImage:image forState:UIControlStateNormal];[parent addSubview:b];return b;
-}
-static void RR69Bind(RR69Button *b,UIView *native,BOOL count){
-    b.native=native;b.enabled=native!=nil;
-    b.countLabel.text=count?JKCountText(native,0):nil;
+static void RR69Bind(RR69State *s,RR69Button *b,UIView *native,BOOL count){
+    b.native=native;b.enabled=native!=nil||b.fallback!=nil;
+    b.portal=native!=nil&&!RR69TakesActions(native);
+    if(b.portal)RR69Observe(s,b);
+    b.countLabel.text=count&&native?JKCountText(native,0):nil;
     b.accessibilityValue=b.countLabel.text;
 }
-static BOOL RR69Badge(UIView *v,NSUInteger depth) {
-    if(depth>5)return NO;
-    if(!v.hidden&&v.alpha>.01&&[NSStringFromClass(v.class).lowercaseString containsString:@"unreaddot"])return YES;
-    for(UIView *c in v.subviews)if(RR69Badge(c,depth+1))return YES;return NO;
-}
-static UIImage *RR69MusicImage(UIView *v,NSUInteger depth){
-    if(depth>6)return nil;
-    if([v isKindOfClass:UIImageView.class]&&((UIImageView *)v).image)return ((UIImageView *)v).image;
-    for(UIView *c in v.subviews){UIImage *im=RR69MusicImage(c,depth+1);if(im)return im;}return nil;
+static UIView *RR69HeaderLabel(RR69State *s,NSString *identifier,NSString *text,BOOL bold){
+    RR69Button *b=RR69Make(s,s.surface,identifier,nil,0,NO);
+    RR69Label *l=[RR69Label new];l.tag=1;l.text=text;l.textColor=bold?UIColor.whiteColor:[UIColor colorWithWhite:1 alpha:.6];
+    l.font=[UIFont systemFontOfSize:22 weight:bold?UIFontWeightBold:UIFontWeightSemibold];l.textAlignment=NSTextAlignmentLeft;l.userInteractionEnabled=NO;
+    l.layer.shadowColor=UIColor.blackColor.CGColor;l.layer.shadowOpacity=.25;l.layer.shadowRadius=3;l.layer.shadowOffset=CGSizeZero;
+    [b addSubview:l];b.accessibilityLabel=text;return b;
 }
 __attribute__((visibility("default"))) void TTReference69Restore(UIWindow *w){
     RR69State *s=objc_getAssociatedObject(w,RR69Key);if(!s)return;
-    s.afterTouch=nil;RR69Release(s);for(UIView *source in s.observers.keyEnumerator.allObjects)[source removeGestureRecognizer:[s.observers objectForKey:source]];[s.observers removeAllObjects];[s.surface removeFromSuperview];objc_setAssociatedObject(w,RR69Key,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    s.afterTouch=nil;RR69Release(s);
+    for(UIView *source in s.observers.keyEnumerator.allObjects)[source removeGestureRecognizer:[s.observers objectForKey:source]];
+    [s.observers removeAllObjects];[s.surface removeFromSuperview];
+    objc_setAssociatedObject(w,RR69Key,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static RR69State *RR69Create(UIWindow *w){
+    RR69State *s=[RR69State new];
+    s.masks=[NSMapTable weakToStrongObjectsMapTable];s.moves=[NSMapTable weakToStrongObjectsMapTable];s.observers=[NSMapTable weakToStrongObjectsMapTable];
+    s.surface=[RR69Surface new];s.surface.owner=s;s.surface.accessibilityIdentifier=@"reelsv2.surface";
+    s.gradient=[RR69GradientView new];s.gradient.userInteractionEnabled=NO;s.gradient.alpha=.25;
+    ((CAGradientLayer *)s.gradient.layer).colors=@[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,(id)UIColor.blackColor.CGColor];
+    [s.surface addSubview:s.gradient];
+    s.rail=[RR69View new];s.rail.clipsToBounds=NO;s.rail.accessibilityIdentifier=@"reelsv2.rail";[s.surface addSubview:s.rail];
+    s.dock=[RR69View new];s.dock.clipsToBounds=YES;s.dock.layer.cornerCurve=kCACornerCurveContinuous;s.dock.accessibilityIdentifier=@"reelsv2.dock";[s.surface addSubview:s.dock];
+    s.solid=[RR69View new];s.solid.userInteractionEnabled=NO;s.solid.backgroundColor=RR69Solid();[s.dock addSubview:s.solid];
+    s.glass=[[RR69EffectView alloc] initWithEffect:RR69GlassEffect(YES,NO)];s.glass.clipsToBounds=YES;s.glass.layer.cornerCurve=kCACornerCurveContinuous;[s.dock addSubview:s.glass];
+    UIView *content=s.glass.contentView;
+    s.selection=[RR69View new];s.selection.userInteractionEnabled=NO;[content addSubview:s.selection];
+    s.tabs=[NSMutableArray new];NSArray *ids=@[@"home",@"friends",@"create",@"inbox",@"profile"];
+    for(NSUInteger i=0;i<5;i++)[s.tabs addObject:RR69Make(s,content,ids[i],RR69Symbol(RR69TabSymbols(NO)[i],22,UIImageSymbolWeightRegular),26,NO)];
+    s.circleButton=RR69Make(s,content,@"expand",nil,26,NO);
+    __weak RR69State *weak=s;s.circleButton.fallback=^{RR69State *st=weak;st.collapsed=NO;RR69Layout(st,YES);};
+    s.actions=[NSMutableArray new];
+    NSArray *railIds=@[@"like",@"comment",@"repost",@"send",@"menu",@"music"];
+    NSArray *railImages=@[RR69Symbol(@"heart",25,UIImageSymbolWeightRegular),RR69Symbol(@"bubble.right",24,UIImageSymbolWeightRegular),RR69Symbol(@"arrow.2.squarepath",23,UIImageSymbolWeightRegular),RR69Symbol(@"paperplane",23,UIImageSymbolWeightRegular),RR69MenuGlyph(29),[UIImage new]];
+    for(NSUInteger i=0;i<6;i++){RR69Button *b=RR69Make(s,s.rail,railIds[i],railImages[i],29,YES);[s.actions addObject:b];}
+    s.music=[RR69ImageView new];s.music.contentMode=UIViewContentModeScaleAspectFill;s.music.clipsToBounds=YES;s.music.layer.cornerRadius=6;s.music.layer.borderWidth=1.5;s.music.layer.borderColor=UIColor.whiteColor.CGColor;s.music.userInteractionEnabled=NO;[s.actions[5] addSubview:s.music];
+    s.top=[NSMutableArray new];
+    [s.top addObject:RR69Make(s,s.surface,@"header.create",RR69Symbol(@"plus",24,UIImageSymbolWeightRegular),26,NO)];
+    [s.top addObject:RR69HeaderLabel(s,@"header.foryou",[RR69Text(@"For You",@"لك") stringByAppendingString:@" ⌄"],YES)];
+    [s.top addObject:RR69HeaderLabel(s,@"header.friends",RR69Text(@"Friends",@"الأصدقاء"),NO)];
+    [s.top addObject:RR69Make(s,s.surface,@"header.search",RR69Symbol(@"magnifyingglass",22,UIImageSymbolWeightRegular),26,NO)];
+    RR69ForceLTR(s.surface,0);
+    objc_setAssociatedObject(w,RR69Key,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return s;
+}
+static void RR69ApplyBackground(RR69State *s){
+    RR69BarBackground bg=RR69Background();
+    if(s.backgroundApplied&&bg==s.background)return;
+    s.backgroundApplied=YES;s.background=bg;BOOL glass=bg==RR69BackgroundGlass;
+    s.solid.hidden=glass;
+    // Liquid Glass keeps its own material; Solid replaces it with Instagram's #181C1F.
+    s.glass.effect=glass?RR69GlassEffect(YES,NO):nil;
+    s.selection.backgroundColor=glass?[UIColor colorWithWhite:1 alpha:.18]:[UIColor colorWithRed:58/255.0 green:62/255.0 blue:66/255.0 alpha:1];
+    for(RR69Button *b in s.actions){
+        BOOL wantGlass=glass&&RR69HasLiquidGlass()&&b!=s.actions[5];
+        if(wantGlass&&!b.glass){b.glass=[[RR69EffectView alloc] initWithEffect:RR69GlassEffect(YES,YES)];b.glass.userInteractionEnabled=NO;b.glass.clipsToBounds=YES;[b insertSubview:b.glass atIndex:0];}
+        if(b.glass){b.glass.hidden=!wantGlass;b.glass.layer.cornerRadius=(b.iconSize+14)/2;}
+        [b setNeedsLayout];
+    }
+}
+static void RR69Diagnose(UIWindow *w,RR69State *s,NSString *method,NSString *evidence){
+    static NSString *last;NSMutableString *narrow=[NSMutableString new];
+    NSMutableArray *q=[NSMutableArray arrayWithObject:w];CGFloat W=w.bounds.size.width,H=w.bounds.size.height;
+    for(NSUInteger i=0;i<q.count&&i<4000;i++){UIView *v=q[i];if([v isKindOfClass:RR69Surface.class])continue;
+        NSString *n=NSStringFromClass(v.class);NSString *low=n.lowercaseString;
+        if(([low containsString:@"player"]||[low containsString:@"cover"]||[low containsString:@"metal"]||[v.layer isKindOfClass:AVPlayerLayer.class])&&RR69Visible(v)){
+            CGRect r=[v convertRect:v.bounds toView:w];
+            if(r.size.width>40&&r.size.width<W*.8&&CGRectGetMaxY(r)>H*.5)[narrow appendFormat:@" %@@%d,%d,%d,%d",n,(int)r.origin.x,(int)r.origin.y,(int)r.size.width,(int)r.size.height];
+        }
+        [q addObjectsFromArray:v.subviews];}
+    NSString *line=[NSString stringWithFormat:@"reelsv2 map=%@ active=%lu feed=%d glass=%d mode=%ld bg=%ld narrowVideo=%@ ids=%@",method,(unsigned long)s.activeTab,s.feed,RR69HasLiquidGlass(),(long)s.scrollMode,(long)s.background,narrow.length?narrow:@"none",evidence];
+    if(![line isEqualToString:last]){last=line;JKLog(line);}
+}
+// Full-screen video behind the floating bar: extend only the settled cell's full-width
+// player chain down to the window bottom. Nothing narrow, nothing unclipped.
+static void RR69Fill(UIWindow *w,CGFloat nativeBarTop){
+    CGFloat H=w.bounds.size.height,W=w.bounds.size.width;if(H-nativeBarTop<20||H-nativeBarTop>160)return;
+    NSMutableArray *q=[NSMutableArray arrayWithObject:w];
+    for(NSUInteger i=0;i<q.count&&i<4000;i++){UIView *v=q[i];if([v isKindOfClass:RR69Surface.class])continue;
+        NSString *n=NSStringFromClass(v.class);
+        if([@[@"TTPlayerView",@"AWEPlayVideoPlayerControllerBackgroundView",@"TTKFeedPlayerContainerView"] containsObject:n]&&RR69Visible(v)){
+            CGRect r=[v convertRect:v.bounds toView:w];
+            if(r.size.width>=W*.95&&fabs(CGRectGetMaxY(r)-nativeBarTop)<4&&CGRectContainsPoint(w.bounds,CGPointMake(CGRectGetMidX(r),CGRectGetMidY(r)))){
+                for(UIView *p=v;p&&p!=w;p=p.superview){
+                    CGRect pr=[p convertRect:p.bounds toView:w];if(CGRectGetMaxY(pr)>=H-2)break;
+                    if(pr.size.width<W*.95||fabs(CGRectGetMaxY(pr)-nativeBarTop)>=4)break;
+                    CGRect b=p.bounds;CGFloat dh=H-CGRectGetMaxY(pr);b.size.height+=dh;CGPoint c=p.center;c.y+=dh*p.layer.anchorPoint.y;p.bounds=b;p.center=c;
+                }
+            }
+        }
+        [q addObjectsFromArray:v.subviews];}
 }
 __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     if(!NSThread.isMainThread||!w||w.hidden||w.bounds.size.width<200)return;
-    RR69State *s=objc_getAssociatedObject(w,RR69Key);if(s.tracking)return;RR69Release(s);
-    NSMutableDictionary *d=[NSMutableDictionary new];NSUInteger budget=2500;RR69Find(w,d,0,&budget);
-    UIView *bar=d[@"bar"];NSMutableArray *native=[NSMutableArray new];
-    for(UIView *v in bar.subviews){NSString *n=NSStringFromClass(v.class);if([n isEqualToString:@"TTKTabBarButton"]||[n isEqualToString:@"AWETabBarPlusButton"])[native addObject:v];}
-    [native sortUsingComparator:^NSComparisonResult(UIView *a,UIView *b){return [@(a.frame.origin.x) compare:@(b.frame.origin.x)];}];
-    if(native.count!=5||![NSStringFromClass([native[2] class]) isEqualToString:@"AWETabBarPlusButton"]){TTReference69Restore(w);return;}
+    RR69State *s=objc_getAssociatedObject(w,RR69Key);if(s.tracking)return;
+    if(s)RR69Release(s);
+    NSMutableDictionary *d=[NSMutableDictionary new];NSMutableArray *maskAll=[NSMutableArray new];NSUInteger budget=5000;RR69Find(w,d,maskAll,0,&budget);
+    UIView *bar=d[@"bar"];UITabBar *fake=d[@"fake"];
+    NSString *method=nil,*evidence=nil;NSArray *natives=bar?RR69MapTabs(bar,fake,&method,&evidence):nil;
     UIView *host=w.rootViewController.view;
-    if(!host||!bar.window){TTReference69Restore(w);return;}
-    if(!s){
-        s=[RR69State new];s.hidden=[NSMapTable weakToStrongObjectsMapTable];s.moves=[NSMapTable weakToStrongObjectsMapTable];s.observers=[NSMapTable weakToStrongObjectsMapTable];s.surface=[RR69Surface new];s.surface.owner=s;s.surface.accessibilityIdentifier=@"reference69.surface";s.surface.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
-        s.dock=[UIView new];s.dock.backgroundColor=[UIColor colorWithWhite:.055 alpha:.96];s.dock.layer.cornerRadius=30;s.dock.accessibilityIdentifier=@"reference69.dock";[s.surface addSubview:s.dock];
-        UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];glass.frame=s.dock.bounds;glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;glass.userInteractionEnabled=NO;[s.dock addSubview:glass];s.dock.clipsToBounds=YES;
-        s.selection=[UIView new];s.selection.backgroundColor=[UIColor colorWithWhite:.25 alpha:1];s.selection.layer.cornerRadius=22;s.selection.userInteractionEnabled=NO;[s.dock addSubview:s.selection];
-        s.expandButton=[UIButton new];s.expandButton.tintColor=UIColor.whiteColor;s.expandButton.accessibilityIdentifier=@"reference69.expand";s.expandButton.accessibilityLabel=@"Expand tab bar";
-        RR69ExpandTarget *expandTarget=[RR69ExpandTarget new];expandTarget.owner=s;
-        [s.expandButton addTarget:expandTarget action:@selector(expand) forControlEvents:UIControlEventTouchUpInside];
-        objc_setAssociatedObject(s.expandButton,@selector(expand),expandTarget,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        RR69Observer *expandObserver=[RR69Observer new];expandObserver.owner=s;[s.expandButton addGestureRecognizer:expandObserver];[s.dock addSubview:s.expandButton];
-        s.tabs=[NSMutableArray new];NSArray *icons=@[@"house",@"play.rectangle",@"paperplane",@"magnifyingglass",@"person.crop.circle"],*labels=@[@"Home",@"For You",@"Inbox",@"Search",@"Profile"];
-        for(NSUInteger i=0;i<5;i++)[s.tabs addObject:RR69Make(s.dock,icons[i],labels[i],NO)];
-        s.actions=[NSMutableArray new];icons=@[@"heart",@"bubble.right",@"arrow.2.squarepath",@"paperplane",@"line.2.horizontal",@"music.note"];
-        labels=@[@"Like",@"Comment",@"Repost in share sheet",@"Send",@"More",@"Music"];
-        for(NSUInteger i=0;i<6;i++)[s.actions addObject:RR69Make(s.surface,icons[i],labels[i],YES)];
-        s.music=[UIImageView new];s.music.contentMode=UIViewContentModeScaleAspectFill;s.music.clipsToBounds=YES;s.music.layer.cornerRadius=5;s.music.userInteractionEnabled=NO;[s.actions[5] addSubview:s.music];
-        s.top=[NSMutableArray new];[s.top addObject:RR69Make(s.surface,@"plus",@"Create",NO)];
-        [s.top addObject:RR69Make(s.surface,@"",@"Reels header",NO)];[s.top addObject:RR69Make(s.surface,@"",@"Friends",NO)];
-        [s.top[1] setTitle:@"For you ▾ |" forState:UIControlStateNormal];[s.top[2] setTitle:@"Friends" forState:UIControlStateNormal];
-        s.top[1].titleLabel.font=[UIFont systemFontOfSize:22 weight:UIFontWeightBold];s.top[2].titleLabel.font=[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-        objc_setAssociatedObject(w,RR69Key,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if(s.surface.superview!=host)[host addSubview:s.surface];
-    s.surface.frame=host.bounds;s.bar=bar;s.rail=d[@"rail"];if(d[@"search"])s.search=d[@"search"];
-    // Do not cover pushed screens or a different tab's own content with feed actions.
-    BOOL feed=s.rail!=nil;
-    CGFloat W=host.bounds.size.width,H=host.bounds.size.height;
-    CGFloat height=60;
-    RR69ScrollMode mode=RR69Mode();if(mode!=s.scrollMode){s.scrollMode=mode;s.minimized=NO;s.collapsed=NO;++s.scrollGeneration;}
-    s.dock.transform=CGAffineTransformIdentity;s.expandedFrame=CGRectMake(22,H-82,W-44,height);s.dock.frame=s.expandedFrame;CGFloat slot=s.dock.bounds.size.width/5;
-    for(NSUInteger i=0;i<5;i++)s.tabs[i].frame=CGRectMake(slot*i,0,slot,height);
-    RR69Bind(s.tabs[0],native[0],NO);RR69Bind(s.tabs[1],native[0],NO);RR69Bind(s.tabs[2],native[3],NO);RR69Bind(s.tabs[3],s.search.window?s.search:nil,NO);RR69Bind(s.tabs[4],native[4],NO);
-    // Search may be absent on a non-feed tab. Keep the last attached native search control.
-    __weak UIWindow *weakWindow=w;__weak UIView *home=native[0];__weak RR69State *generation=s;
-    s.tabs[3].enabled=YES;s.tabs[3].fallback=^{
-        if(!RR69Invoke(home))return;
-        // Native search belongs to the feed header. Return there first when
-        // another tab has unloaded it, then use that header's native action.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-            UIWindow *window=weakWindow;RR69State *state=objc_getAssociatedObject(window,RR69Key);if(!state||state!=generation||JKStyle()!=1||!TTGEnabled())return;if(state.tracking){state.afterTouch=^{RR69State *current=objc_getAssociatedObject(weakWindow,RR69Key);if(current==generation&&JKStyle()==1&&TTGEnabled()){RR69Release(current);NSMutableDictionary *retry=[NSMutableDictionary new];NSUInteger n=2500;RR69Find(weakWindow,retry,0,&n);RR69Invoke(retry[@"search"]);TTReference69Apply(weakWindow);}};return;}RR69Release(state);
-            NSMutableDictionary *found=[NSMutableDictionary new];NSUInteger remaining=2500;RR69Find(window,found,0,&remaining);
-            RR69Invoke(found[@"search"]);TTReference69Apply(window);
-        });
-    };
-    NSUInteger active=1;
-    if([native[3] isKindOfClass:UIControl.class]&&[(UIControl *)native[3] isSelected])active=2;
-    if([native[4] isKindOfClass:UIControl.class]&&[(UIControl *)native[4] isSelected])active=4;
-    UITabBar *fake=JK59FakeBar(bar);if(fake.items.count==4&&fake.selectedItem){NSUInteger idx=[fake.items indexOfObjectIdenticalTo:fake.selectedItem];if(idx==2)active=2;if(idx==3)active=4;}
+    if(!bar||!host||[method isEqualToString:@"missing"]){if(s)TTReference69Restore(w);return;}
+    if(!s)s=RR69Create(w);
+    if(s.surface.superview!=host)[host addSubview:s.surface];else if(host.subviews.lastObject!=s.surface)[host bringSubviewToFront:s.surface];
+    s.mappingMethod=method;s.bar=bar;s.fakeBar=fake;if(d[@"search"])s.search=d[@"search"];
+    UIView *rail=d[@"rail"];s.feed=rail!=nil;
+    CGFloat W=host.bounds.size.width,H=host.bounds.size.height,k=W/430.0;s.unit=k;
+    RR69Place(s.surface,host.bounds);
+    RR69ScrollMode mode=RR69Mode();if(mode!=s.scrollMode){s.scrollMode=mode;s.collapsed=NO;}
+    if(!s.feed)s.collapsed=NO;
+    RR69ApplyBackground(s);
+    // Geometry from the 430x932 reference, scaled by width. Bottom-anchored.
+    s.fullDock=CGRectMake(22*k,H-82*k,W-44*k,60*k);
+    RR69Place(s.gradient,CGRectMake(0,H-111*k,W,111*k));s.gradient.hidden=!s.feed;
+    CGFloat railTop=H-(932-445)*k;
+    RR69Place(s.rail,CGRectMake(385*k,railTop,29*k,375*k));s.rail.hidden=!s.feed;
+    CGRect nativeBarRect=[bar convertRect:bar.bounds toView:host];
+    s.swallowBar=CGRectUnion(nativeBarRect,CGRectMake(0,H-(82+8)*k,W,(82+8)*k));
+    s.swallowRail=rail?CGRectInset([rail convertRect:rail.bounds toView:host],-6,-6):CGRectZero;
+    // Tabs: identity-mapped natives, Instagram outline icons, filled when selected.
+    NSUInteger active=RR69TabHome;
+    if(fake.items.count==4&&fake.selectedItem){NSUInteger i=[fake.items indexOfObjectIdenticalTo:fake.selectedItem];if(i!=NSNotFound)active=i<2?i:i+1;}
+    else for(NSUInteger i=0;i<5;i++){id n=natives[i];if([n isKindOfClass:UIControl.class]&&[(UIControl *)n isSelected]){active=i;break;}}
+    if(active==RR69TabCreate)active=s.activeTab;
     s.activeTab=active;
-    CGFloat selectedHeight=height*.63;s.selection.layer.cornerRadius=selectedHeight/2;
-    s.selection.frame=CGRectMake(slot*active-4,(height-selectedHeight)/2,slot+8,selectedHeight);
-    s.tabs[2].dot.hidden=!RR69Badge(native[3],0);s.tabs[4].dot.hidden=!RR69Badge(native[4],0);
-    UIView *share=d[@"share"];
-    NSArray *bindings=@[d[@"like"]?:NSNull.null,d[@"comment"]?:NSNull.null,share?:NSNull.null,share?:NSNull.null,(d[@"more"]?:share)?:NSNull.null,d[@"music"]?:NSNull.null];
-    CGFloat centers[]={454./932,526./932,598./932,670./932,742./932,795./932};
+    NSArray *titles=RR69TabTitles();
+    for(NSUInteger i=0;i<5;i++){
+        RR69Button *t=s.tabs[i];id n=natives[i];
+        [t setIconImage:RR69Symbol(RR69TabSymbols(i==active)[i],22,i==active?UIImageSymbolWeightSemibold:UIImageSymbolWeightRegular)];
+        t.accessibilityLabel=titles[i];t.accessibilityTraits=UIAccessibilityTraitButton|(i==active?UIAccessibilityTraitSelected:0);
+        RR69Bind(s,t,n==NSNull.null?nil:n,NO);
+    }
+    [s.circleButton setIconImage:RR69Symbol(RR69TabSymbols(YES)[active],22,UIImageSymbolWeightSemibold)];s.circleButton.accessibilityLabel=titles[active];
+    s.tabs[RR69TabInbox].dot.hidden=!RR69Badge(natives[RR69TabInbox]==NSNull.null?nil:natives[RR69TabInbox],0);
+    s.tabs[RR69TabProfile].dot.hidden=!RR69Badge(natives[RR69TabProfile]==NSNull.null?nil:natives[RR69TabProfile],0);
+    // Double tap Home: back to the top, plus TikTok's own Home re-tap refresh (the second
+    // tap itself reaches the native Home control).
+    __weak RR69State *weak=s;__weak UIWindow *weakWindow=w;
+    s.tabs[RR69TabHome].onTap=^{RR69State *st=weak;CFTimeInterval now=CACurrentMediaTime();
+        if(st.activeTab==RR69TabHome&&now-st.lastHomeTap<.35){UIScrollView *feed=RR69FeedScroll(weakWindow);
+            if(feed)[feed setContentOffset:CGPointMake(feed.contentOffset.x,-feed.adjustedContentInset.top) animated:YES];st.lastHomeTap=0;}
+        else st.lastHomeTap=now;};
+    // Rail: Like, Comment, Repost, Send, Menu, Music. Natives of the settled cell.
+    NSMutableDictionary *r=[NSMutableDictionary new];RR69RailButtons(rail,r,0);
+    UIView *share=r[@"share"];UIView *more=r[@"more"]?:d[@"more"];
+    NSArray *bind=@[r[@"like"]?:NSNull.null,r[@"comment"]?:NSNull.null,(r[@"repost"]?:share)?:NSNull.null,share?:NSNull.null,(more?:share)?:NSNull.null,d[@"music"]?:NSNull.null];
+    // Instagram spacing inside the 375pt column (icon tops relative to the column).
+    CGFloat tops[]={0,70,143,218,291,337},heights[]={52,52,52,52,30,30};
+    NSArray *railLabels=@[RR69Text(@"Like",@"إعجاب"),RR69Text(@"Comment",@"تعليق"),RR69Text(@"Repost",@"إعادة نشر"),RR69Text(@"Send",@"إرسال"),RR69Text(@"More",@"المزيد"),RR69Text(@"Sound",@"الصوت")];
     for(NSUInteger i=0;i<6;i++){
-        RR69Button *b=s.actions[i];UIView *v=bindings[i]==NSNull.null?nil:bindings[i];RR69Bind(b,v,i<4);
-        b.hidden=!feed||!v;b.frame=CGRectMake(W-45,H*centers[i]-14,36,i<4?54:44);
+        RR69Button *b=s.actions[i];UIView *v=bind[i]==NSNull.null?nil:bind[i];
+        BOOL count=i==0||i==1||i==3||(i==2&&r[@"repost"]!=nil);
+        RR69Bind(s,b,v,count);b.hidden=!s.feed||!v;b.accessibilityLabel=railLabels[i];
+        b.iconSize=i==5?30*k:29*k;
+        RR69Place(b,CGRectMake(0,tops[i]*k,29*k,heights[i]*k));[b setNeedsLayout];
     }
-    BOOL liked=[d[@"like"] isKindOfClass:UIControl.class]&&[(UIControl *)d[@"like"] isSelected];
-    [s.actions[0] setImage:[UIImage systemImageNamed:liked?@"heart.fill":@"heart" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28 weight:UIImageSymbolWeightRegular]] forState:UIControlStateNormal];
-    s.actions[0].tintColor=liked?[UIColor colorWithRed:1 green:.19 blue:.33 alpha:1]:UIColor.whiteColor;
-    // UIKit menu rows route physical touches to the original native controls,
-    // including gesture-only Save/More implementations. No private invocation.
-    if(!s.menuPanel){
-        s.menuPanel=[UIView new];s.menuPanel.backgroundColor=[UIColor colorWithWhite:.09 alpha:.98];s.menuPanel.layer.cornerRadius=14;s.menuPanel.layer.borderWidth=.5;s.menuPanel.layer.borderColor=[UIColor colorWithWhite:1 alpha:.2].CGColor;
-        s.menuPanel.hidden=YES;[s.surface addSubview:s.menuPanel];
-        s.menuSave=RR69Make(s.menuPanel,@"",@"Save",NO);[s.menuSave setTitle:@"Save" forState:UIControlStateNormal];
-        s.menuMore=RR69Make(s.menuPanel,@"",@"More options",NO);[s.menuMore setTitle:@"More options" forState:UIControlStateNormal];
-    }
-    s.menuPanel.frame=CGRectMake(MAX(8,W-236),MAX(w.safeAreaInsets.top,CGRectGetMinY(s.actions[4].frame)-80),184,96);
-    s.menuSave.frame=CGRectMake(0,0,184,48);s.menuMore.frame=CGRectMake(0,48,184,48);
-    RR69Bind(s.menuSave,d[@"save"],NO);RR69Bind(s.menuMore,d[@"more"]?:share,NO);
-    s.actions[4].native=nil;s.actions[4].nativeTouch=NO;s.actions[4].enabled=feed;
-    __weak RR69State *menuState=s;
-    s.actions[4].fallback=^{RR69State *state=menuState;state.menuPanel.hidden=!state.menuPanel.hidden;if(!state.menuPanel.hidden){
-        UIView *save=state.menuSave.native;NSNumber *alpha=[state.hidden objectForKey:save];if(alpha){save.alpha=alpha.doubleValue;[state.hidden removeObjectForKey:save];}
-        for(RR69Button *row in @[state.menuSave,state.menuMore])if(row.native){RR69Move(state,row.native,[row convertRect:row.bounds toView:state.surface],state.surface);RR69Paint(state,row.native,0);}
-        [state.surface bringSubviewToFront:state.menuPanel];
-    }};
-    s.music.image=RR69MusicImage(d[@"music"],0);s.music.frame=CGRectMake(3,0,30,30);s.music.hidden=s.music.image==nil;
-    [s.actions[5] setImage:s.music.image?nil:[UIImage systemImageNamed:@"music.note"] forState:UIControlStateNormal];
-    CGFloat top=w.safeAreaInsets.top+8;
-    s.top[0].frame=CGRectMake(12,top,44,44);s.top[1].frame=CGRectMake(W/2-102,top,130,44);s.top[2].frame=CGRectMake(W/2+30,top,90,44);
-    RR69Bind(s.top[0],native[2],NO);RR69Bind(s.top[1],native[0],NO);RR69Bind(s.top[2],native[1],NO);
-    for(RR69Button *b in s.top)b.hidden=!feed;
-    // Keep original controls and their recognizers in their original ancestry.
-    // The surface hit test returns the real native view at the touched slot.
-    // A passive observer prevents a layout refresh during that touch sequence.
-    for(UIView *v in bar.subviews)if(![native containsObject:v])RR69Hide(s,v);
-    RR69Button *homeSlot=s.tabs[1];
-    RR69Move(s,native[0],[homeSlot convertRect:homeSlot.bounds toView:s.surface],s.surface);
-    for(RR69Button *b in s.tabs)if(b.native&&b!=s.tabs[0]&&b!=homeSlot)RR69Move(s,b.native,[b convertRect:b.bounds toView:s.surface],s.surface);
-    for(RR69Button *b in s.top)if(feed&&b.native&&b!=s.top[1])RR69Move(s,b.native,[b convertRect:b.bounds toView:s.surface],s.surface);
-    for(NSUInteger i=0;i<6;i++){RR69Button *b=s.actions[i];if(!b.hidden&&b.native&&i!=2&&i!=4)RR69Move(s,b.native,[b convertRect:b.bounds toView:s.surface],s.surface);}
-    for(UIView *v in native)RR69Paint(s,v,0);
-    for(NSUInteger i=0;i<6;i++)if(s.actions[i].native)RR69Paint(s,s.actions[i].native,0);
-    RR69Paint(s,d[@"search"],0);
-    // Avatar/follow are intentionally not restyled or removed. Their native
-    // controls remain reachable through the passthrough surface.
-    if(s.menuPanel.hidden)RR69Hide(s,d[@"save"]);else for(RR69Button *row in @[s.menuSave,s.menuMore])if(row.native){RR69Move(s,row.native,[row convertRect:row.bounds toView:s.surface],s.surface);RR69Paint(s,row.native,0);}
-    if(!feed)s.menuPanel.hidden=YES;
-    if(!feed)s.minimized=NO;
-    RR69DockLayout(s);
-    RR69Hide(s,d[@"title"]);
+    BOOL liked=[r[@"like"] isKindOfClass:UIControl.class]&&[(UIControl *)r[@"like"] isSelected];
+    [s.actions[0] setIconImage:RR69Symbol(liked?@"heart.fill":@"heart",25,UIImageSymbolWeightRegular)];
+    s.actions[0].icon.tintColor=liked?[UIColor colorWithRed:1 green:.19 blue:.25 alpha:1]:UIColor.whiteColor;
+    s.music.image=RR69FirstImage(d[@"music"],0);RR69Place(s.music,CGRectMake(0,0,29*k,29*k));s.music.hidden=s.music.image==nil;
+    if(!s.music.image)[s.actions[5] setIconImage:RR69Symbol(@"music.note",20,UIImageSymbolWeightRegular)];else [s.actions[5] setIconImage:nil];
+    // Header: + (Create), For You, Friends, Search. Physical left-to-right.
+    CGFloat top=w.safeAreaInsets.top+6*k;
+    RR69Place(s.top[0],CGRectMake(10*k,top,40*k,40*k));
+    RR69Place(s.top[1],CGRectMake(100*k,top,120*k,40*k));
+    RR69Place(s.top[2],CGRectMake(220*k,top,110*k,40*k));
+    RR69Place(s.top[3],CGRectMake(W-50*k,top,40*k,40*k));
+    for(NSUInteger i=1;i<=2;i++){UIView *l=[s.top[i] viewWithTag:1];RR69Place(l,s.top[i].bounds);}
+    RR69Bind(s,s.top[0],natives[RR69TabCreate]==NSNull.null?nil:natives[RR69TabCreate],NO);
+    RR69Bind(s,s.top[1],natives[RR69TabHome]==NSNull.null?nil:natives[RR69TabHome],NO);
+    RR69Bind(s,s.top[2],natives[RR69TabFriends]==NSNull.null?nil:natives[RR69TabFriends],NO);
+    RR69Bind(s,s.top[3],s.search.window?s.search:nil,NO);
+    for(RR69Button *b in s.top)b.hidden=!s.feed;
+    // Hide every native piece we replace. Masked, not removed: still invokable.
+    RR69Mask(s,bar);for(UIView *v in maskAll)RR69Mask(s,v);
+    if(rail)RR69Mask(s,rail);
+    // Portal natives sit invisibly under our buttons; their recognizers get real touches.
+    for(RR69Button *b in [[s.tabs arrayByAddingObjectsFromArray:s.actions] arrayByAddingObjectsFromArray:s.top])
+        if(b.portal&&b.native&&!b.hidden)RR69Move(s,b.native,[b convertRect:b.bounds toView:s.surface],s.surface);
+    RR69Layout(s,NO);
+    RR69ForceLTR(s.surface,0);
+    if(s.feed)RR69Fill(w,CGRectGetMinY(nativeBarRect));
+    RR69Diagnose(w,s,method,evidence);
 }

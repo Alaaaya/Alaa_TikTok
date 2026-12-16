@@ -110,13 +110,17 @@ static void TTGSetLabelsHidden(UIView *v, BOOL hidden) {
 }
 
 // ---------- pushing the feed under the bar ----------
+// 70: while the Reels v2 layout is on, legacy stretching touches full-width views only
+// and never turns clipping off (a leaked clipped preview showed as a floating video).
+static BOOL RR69LegacyStretchAllowed(void);
+static BOOL RR69WideEnough(CGRect frame);
 static void TTGExtend(UIView *v, CGFloat barTop, CGFloat bottom, UIView *skip, int depth) {
     if (!v || depth > 9 || v == skip || v.hidden) return;
     UIWindow *w = v.window; if (!w) return;
     for (UIView *s in v.subviews) {
         if (s == skip || s.hidden || [s isKindOfClass:[UITabBar class]]) continue;
         CGRect r = [s convertRect:s.bounds toView:w];
-        if (r.size.height > w.bounds.size.height * 0.4 && fabs(CGRectGetMaxY(r) - barTop) < 4) {
+        if (r.size.height > w.bounds.size.height * 0.4 && fabs(CGRectGetMaxY(r) - barTop) < 4 && (RR69LegacyStretchAllowed() || RR69WideEnough(r))) {
             CGRect f = s.frame;
             f.size.height += (bottom - barTop);
             s.frame = f;
@@ -362,8 +366,9 @@ static void TTGFillFeed(UIView *v, CGFloat barTop, CGFloat fullH, int d) {
         if (s.hidden) continue;
         CGFloat ph = s.superview.bounds.size.height;
         BOOL parentOK = ph >= fullH - 4 || fabs(ph - barTop) < 4;
-        if (fabs(s.frame.size.height - barTop) < 4 && fabs(s.frame.origin.y) < 2 && parentOK && TTGIsVideoView(s)) {
+        if (fabs(s.frame.size.height - barTop) < 4 && fabs(s.frame.origin.y) < 2 && parentOK && TTGIsVideoView(s) && (RR69LegacyStretchAllowed() || RR69WideEnough(s.frame))) {
             CGRect f = s.frame; f.size.height = fullH; s.frame = f;
+            if (!RR69LegacyStretchAllowed()) { TTGFillFeed(s, barTop, fullH, d + 1); continue; }
             for (UIView *p = s.superview; p && p != v.window; p = p.superview) {
                 if (p.bounds.size.height >= fullH - 4) break;
                 p.clipsToBounds = NO;
@@ -421,10 +426,11 @@ static CGRect TTGStretch(UIView *v, CGRect f) {
     if (!TTGEnabled() || !TTGUnder()) return f;
     CGFloat full = UIScreen.mainScreen.bounds.size.height;
     CGFloat barTop = full - TTGBarH();
-    if (fabs(f.size.height - barTop) < 4) f.size.height = full;
+    if (fabs(f.size.height - barTop) < 4 && (RR69LegacyStretchAllowed() || RR69WideEnough(f))) f.size.height = full;
     return f;
 }
 static void TTGUnclip(UIView *v) {
+    if (!RR69LegacyStretchAllowed()) return;
     CGFloat full = UIScreen.mainScreen.bounds.size.height;
     for (UIView *p = v.superview; p; p = p.superview) {
         if (p.bounds.size.height >= full - 4) break;
@@ -1872,10 +1878,10 @@ static UIVisualEffect *TTJokerGlass(void) {
         [self.stack addArrangedSubview:[self iconRow:@"صورة زر العين" tag:1222]];
         JKAddStylePicker(self.stack);
         // Standalone controls, independent of any third-party settings class.
-        RR69SettingsHeader *scrollSettings=[[RR69SettingsHeader alloc] initWithFrame:CGRectMake(0,0,320,184)];
+        RR69SettingsHeader *scrollSettings=[[RR69SettingsHeader alloc] initWithFrame:CGRectMake(0,0,320,RR69SettingsHeaderHeight)];
         scrollSettings.accessibilityIdentifier=@"reference69.standalone.settings";
-        scrollSettings.toggle.on=RR69Enabled();scrollSettings.scrollPicker.selectedSegmentIndex=RR69Mode();
-        [scrollSettings.heightAnchor constraintEqualToConstant:184].active=YES;
+        [scrollSettings syncFromDefaults];
+        [scrollSettings.heightAnchor constraintEqualToConstant:RR69SettingsHeaderHeight].active=YES;
         [self.stack addArrangedSubview:scrollSettings];
     [self.stack addArrangedSubview:[self row:@"الشريط الزجاجي" symbol:@"rectangle.bottomthird.inset.filled" key:kPrefEnabled defaultValue:YES tag:0]];
     [self.stack addArrangedSubview:[self row:@"كبسولة عائمة" symbol:@"capsule" key:kPrefFloating defaultValue:YES tag:1]];
