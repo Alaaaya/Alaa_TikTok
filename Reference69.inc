@@ -8,7 +8,9 @@
 //   so TikTok alpha animations cannot reveal them, but they stay alive and are
 //   invoked from our buttons (target/action, or a physical touch portal for
 //   gesture-only controls).
-// No network, no private selectors, no invented counts.
+// No network, no private selectors, no invented counts. One guarded runtime read: the
+// Menu button reads TikTok's own long-press recognizer target/action (_targets ivar)
+// so the ORIGINAL long-press options panel opens; without it the button is hidden.
 typedef NS_ENUM(NSInteger, RR69ScrollMode) { RR69ScrollNone=0, RR69ScrollLight=1, RR69ScrollCircle=2, RR69ScrollHide=3, RR69ScrollFade=4 };
 typedef NS_ENUM(NSInteger, RR69BarBackground) { RR69BackgroundGlass=0, RR69BackgroundSolid=1 };
 typedef NS_ENUM(NSInteger, RR69Tab) { RR69TabHome=0, RR69TabFriends=1, RR69TabCreate=2, RR69TabInbox=3, RR69TabProfile=4 };
@@ -93,6 +95,22 @@ static UIVisualEffect *RR69GlassEffect(BOOL interactive,BOOL clear){
 #endif
     return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
 }
+// Rail circles: a dark, subtle glass disc. The clear style lightened bright video behind
+// the white glyphs (low contrast vs Instagram); a dark tint keeps them crisp.
+static UIVisualEffect *RR69RailCircleEffect(void){
+    UIColor *tint=[UIColor colorWithWhite:0 alpha:.34];
+#if defined(__IPHONE_26_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_26_0
+    if(@available(iOS 26.0,*)){UIGlassEffect *g=[UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];g.interactive=NO;g.tintColor=tint;return g;}
+#else
+    Class cls=NSClassFromString(@"UIGlassEffect");
+    if(cls&&[cls respondsToSelector:@selector(effectWithStyle:)]){
+        id g=((id(*)(id,SEL,NSInteger))objc_msgSend)(cls,@selector(effectWithStyle:),0);
+        if([g respondsToSelector:@selector(setTintColor:)])((void(*)(id,SEL,id))objc_msgSend)(g,@selector(setTintColor:),tint);
+        if(g)return g;
+    }
+#endif
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+}
 static BOOL RR69HasLiquidGlass(void){
 #if defined(__IPHONE_26_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_26_0
     if(@available(iOS 26.0,*))return YES;
@@ -102,18 +120,22 @@ static BOOL RR69HasLiquidGlass(void){
 static UIColor *RR69Solid(void){return [UIColor colorWithRed:24/255.0 green:28/255.0 blue:31/255.0 alpha:1];} // #181C1F
 
 #pragma mark - Icons
-static UIImage *RR69Symbol(NSString *name,CGFloat size,UIImageSymbolWeight weight){
+// Icons are baked solid white (AlwaysOriginal), so no tint adjustment, vibrancy or
+// dimming can grey them, like Instagram's crisp white glyphs.
+static UIImage *RR69SymbolColor(NSString *name,CGFloat size,UIImageSymbolWeight weight,UIColor *color){
     UIImageSymbolConfiguration *cfg=[UIImageSymbolConfiguration configurationWithPointSize:size weight:weight];
-    return [[UIImage systemImageNamed:name withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    UIImage *im=[UIImage systemImageNamed:name withConfiguration:cfg];
+    return [im imageWithTintColor:color?:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
+static UIImage *RR69Symbol(NSString *name,CGFloat size,UIImageSymbolWeight weight){return RR69SymbolColor(name,size,weight,UIColor.whiteColor);}
 // Instagram's "more" glyph: two rounded lines, the lower one shorter.
 static UIImage *RR69MenuGlyph(CGFloat size){
     UIGraphicsImageRenderer *r=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(size,size)];
     return [[r imageWithActions:^(UIGraphicsImageRendererContext *ctx){
-        CGContextRef c=ctx.CGContext;CGContextSetStrokeColorWithColor(c,UIColor.whiteColor.CGColor);CGContextSetLineWidth(c,size*.085);CGContextSetLineCap(c,kCGLineCapRound);
+        CGContextRef c=ctx.CGContext;CGContextSetStrokeColorWithColor(c,UIColor.whiteColor.CGColor);CGContextSetLineWidth(c,size*.1);CGContextSetLineCap(c,kCGLineCapRound);
         CGContextMoveToPoint(c,size*.14,size*.36);CGContextAddLineToPoint(c,size*.86,size*.36);
         CGContextMoveToPoint(c,size*.14,size*.64);CGContextAddLineToPoint(c,size*.62,size*.64);CGContextStrokePath(c);
-    }] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    }] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 static NSArray<NSString *> *RR69TabSymbols(BOOL selected){
     return selected?@[@"house.fill",@"person.2.fill",@"plus.app.fill",@"paperplane.fill",@"person.crop.circle.fill"]:@[@"house",@"person.2",@"plus.app",@"paperplane",@"person.crop.circle"];
@@ -148,11 +170,11 @@ RR69_PHYSICAL_LTR
     if((self=[super initWithFrame:f])){
         self.tintColor=UIColor.whiteColor;self.clipsToBounds=NO;self.exclusiveTouch=YES;
         self.icon=[RR69ImageView new];self.icon.contentMode=UIViewContentModeScaleAspectFit;self.icon.userInteractionEnabled=NO;self.icon.tintColor=UIColor.whiteColor;
-        self.icon.layer.shadowColor=UIColor.blackColor.CGColor;self.icon.layer.shadowOpacity=.22;self.icon.layer.shadowRadius=3;self.icon.layer.shadowOffset=CGSizeZero;
+        self.icon.layer.shadowColor=UIColor.blackColor.CGColor;self.icon.layer.shadowOpacity=.38;self.icon.layer.shadowRadius=2.5;self.icon.layer.shadowOffset=CGSizeMake(0,.5);
         [self addSubview:self.icon];
         self.countLabel=[RR69Label new];self.countLabel.textColor=UIColor.whiteColor;self.countLabel.textAlignment=NSTextAlignmentCenter;
         self.countLabel.userInteractionEnabled=NO;self.countLabel.adjustsFontSizeToFitWidth=YES;self.countLabel.minimumScaleFactor=.7;
-        self.countLabel.layer.shadowColor=UIColor.blackColor.CGColor;self.countLabel.layer.shadowOpacity=.25;self.countLabel.layer.shadowRadius=2;self.countLabel.layer.shadowOffset=CGSizeZero;
+        self.countLabel.layer.shadowColor=UIColor.blackColor.CGColor;self.countLabel.layer.shadowOpacity=.5;self.countLabel.layer.shadowRadius=2;self.countLabel.layer.shadowOffset=CGSizeMake(0,.5);
         [self addSubview:self.countLabel];
         self.dot=[RR69View new];self.dot.backgroundColor=[UIColor colorWithRed:1 green:.19 blue:.25 alpha:1];self.dot.userInteractionEnabled=NO;self.dot.hidden=YES;[self addSubview:self.dot];
         [self addTarget:self action:@selector(touchDown) forControlEvents:UIControlEventTouchDown];
@@ -206,7 +228,8 @@ RR69_PHYSICAL_LTR
 @property(nonatomic) RR69BarBackground background;
 @property(nonatomic) CGFloat unit;
 @property(nonatomic) CFTimeInterval lastHomeTap;
-@property(nonatomic,copy) NSString *mappingMethod;
+@property(nonatomic,copy) NSString *mappingMethod,*menuPath,*menuAction;
+@property(nonatomic,weak) UILongPressGestureRecognizer *menuPress;
 @property(nonatomic,copy) void (^afterTouch)(void);
 @property(nonatomic,weak) UIView *bar,*fakeBar,*search,*header;
 @end
@@ -431,6 +454,94 @@ static UIScrollView *RR69FeedScroll(UIWindow *w){
     return best;
 }
 
+#pragma mark - Native long-press menu
+// TikTok opens its own options panel (Not interested, Save video, speed, report...) from a
+// UILongPressGestureRecognizer on the settled feed cell's interaction view. The Menu button
+// sends that recognizer's own target/action (state Began, then Ended, at the video centre),
+// so the original panel opens. No recognizer found -> the Menu button is hidden; it never
+// falls back to the share sheet (that is the Send button).
+static BOOL RR69IvarIs(Ivar v,char type){const char *e=v?ivar_getTypeEncoding(v):NULL;return e&&e[0]==type;}
+static NSArray<NSArray *> *RR69Targets(UIGestureRecognizer *g){
+    NSMutableArray *out=[NSMutableArray new];
+    Ivar list=class_getInstanceVariable(UIGestureRecognizer.class,"_targets");
+    if(!RR69IvarIs(list,'@'))return out;
+    id targets=object_getIvar(g,list);if(![targets isKindOfClass:NSArray.class])return out;
+    for(id t in targets){
+        Ivar ti=class_getInstanceVariable(object_getClass(t),"_target"),ai=class_getInstanceVariable(object_getClass(t),"_action");
+        if(!RR69IvarIs(ti,'@')||!RR69IvarIs(ai,':'))continue;
+        id target=object_getIvar(t,ti);SEL action=*(SEL *)((uint8_t *)(__bridge void *)t+ivar_getOffset(ai));
+        if(target&&action&&[target respondsToSelector:action])[out addObject:@[target,NSStringFromSelector(action)]];
+    }
+    return out;
+}
+static NSString *RR69TargetNames(NSArray<NSArray *> *targets){
+    NSMutableArray *names=[NSMutableArray new];for(NSArray *t in targets)[names addObject:[NSString stringWithFormat:@"%@.%@",NSStringFromClass([t[0] class]),t[1]]];
+    return [names componentsJoinedByString:@","];
+}
+static UIView *RR69SettledCell(UIView *rail){
+    UIWindow *w=rail.window;if(!w)return nil;CGFloat W=w.bounds.size.width,H=w.bounds.size.height;
+    UIView *cell=rail.superview;
+    while(cell&&cell!=w&&!(cell.bounds.size.width>=W*.95&&cell.bounds.size.height>=H*.6))cell=cell.superview;
+    return cell==w?nil:cell;
+}
+static UILongPressGestureRecognizer *RR69MenuPress(UIView *rail,NSString **action){
+    UIView *cell=RR69SettledCell(rail);UIWindow *w=rail.window;if(!cell)return nil;
+    CGFloat W=w.bounds.size.width,H=w.bounds.size.height;
+    UILongPressGestureRecognizer *best=nil;NSInteger bestScore=0;NSString *bestNames=nil;
+    NSMutableArray *q=[NSMutableArray arrayWithObject:cell];
+    for(NSUInteger i=0;i<q.count&&i<3000;i++){UIView *v=q[i];
+        if([v isKindOfClass:RR69Surface.class]||[v isKindOfClass:RR69View.class]||[v isKindOfClass:RR69Button.class])continue;
+        for(UIGestureRecognizer *g in v.gestureRecognizers){
+            if(![g isKindOfClass:UILongPressGestureRecognizer.class]||!g.enabled||((UILongPressGestureRecognizer *)g).numberOfTouchesRequired!=1)continue;
+            if(!RR69Visible(v))continue;
+            CGRect r=[v convertRect:v.bounds toView:w];if(r.size.width<W*.5||r.size.height<H*.35)continue;
+            NSArray *targets=RR69Targets(g);if(!targets.count)continue;
+            NSString *names=RR69TargetNames(targets),*low=names.lowercaseString;
+            // Hold-to-speed-up recognizers are not the options panel.
+            if([low containsString:@"speed"]||[low containsString:@"fast"]||[low containsString:@"rate"]||[low containsString:@"accelerat"])continue;
+            NSInteger score=1;NSString *cls=NSStringFromClass(v.class).lowercaseString;
+            if([low containsString:@"longpress"]||[low containsString:@"panel"]||[low containsString:@"more"]||[low containsString:@"menu"]||[low containsString:@"option"])score+=4;
+            if([cls containsString:@"interaction"]||[cls containsString:@"feed"]||[cls containsString:@"player"])score+=2;
+            if(score>bestScore){best=(id)g;bestScore=score;bestNames=[NSString stringWithFormat:@"%@ on %@",names,NSStringFromClass(v.class)];}
+        }
+        [q addObjectsFromArray:v.subviews];}
+    if(action)*action=bestNames;
+    return best;
+}
+static UIGestureRecognizerState RR69FakeState;static CGPoint RR69FakePoint;
+static UIGestureRecognizerState RR69FakeStateIMP(id self,SEL _cmd){return RR69FakeState;}
+static CGPoint RR69FakeLocation(id self,SEL _cmd,UIView *view){
+    UIWindow *w=((UIGestureRecognizer *)self).view.window;return view&&w?[w convertPoint:RR69FakePoint toView:view]:RR69FakePoint;
+}
+static CGPoint RR69FakeTouchLocation(id self,SEL _cmd,NSUInteger index,UIView *view){return RR69FakeLocation(self,_cmd,view);}
+static NSUInteger RR69FakeTouches(id self,SEL _cmd){return 1;}
+static Class RR69FakeClassIMP(id self,SEL _cmd){return class_getSuperclass(object_getClass(self));}
+static Class RR69FakeClass(Class base){
+    NSString *name=[@"RR69Press_" stringByAppendingString:NSStringFromClass(base)];
+    Class c=NSClassFromString(name);if(c)return c;
+    c=objc_allocateClassPair(base,name.UTF8String,0);if(!c)return nil;
+    class_addMethod(c,@selector(state),(IMP)RR69FakeStateIMP,"q@:");
+    class_addMethod(c,@selector(locationInView:),(IMP)RR69FakeLocation,"{CGPoint=dd}@:@");
+    class_addMethod(c,@selector(locationOfTouch:inView:),(IMP)RR69FakeTouchLocation,"{CGPoint=dd}@:Q@");
+    class_addMethod(c,@selector(numberOfTouches),(IMP)RR69FakeTouches,"Q@:");
+    class_addMethod(c,@selector(class),(IMP)RR69FakeClassIMP,"#@:");
+    objc_registerClassPair(c);return c;
+}
+static BOOL RR69FireLongPress(UILongPressGestureRecognizer *g){
+    UIWindow *w=g.view.window;if(!w||!g.enabled)return NO;
+    NSArray *targets=RR69Targets(g);if(!targets.count)return NO;
+    Class orig=object_getClass(g);Class fake=[NSStringFromClass(orig) hasPrefix:@"NSKVO"]?nil:RR69FakeClass(orig);
+    // Centre of the video (TikTok's side zones are hold-to-speed-up).
+    RR69FakePoint=CGPointMake(w.bounds.size.width/2,w.bounds.size.height*.45);
+    UIGestureRecognizerState states[2]={UIGestureRecognizerStateBegan,UIGestureRecognizerStateEnded};
+    for(int i=0;i<2;i++){
+        RR69FakeState=states[i];if(fake)object_setClass(g,fake);
+        @try{for(NSArray *t in targets)((void(*)(id,SEL,id))objc_msgSend)(t[0],NSSelectorFromString(t[1]),g);}@catch(NSException *e){JKLog([@"reelsv2 menu exception " stringByAppendingString:e.reason?:@"?"]);}
+        if(fake)object_setClass(g,orig);
+    }
+    return YES;
+}
+
 #pragma mark - Layout and scroll motion
 static CGFloat RR69K(RR69State *s){return s.unit>0?s.unit:1;}
 static CGRect RR69DockRect(RR69State *s){
@@ -545,19 +656,19 @@ static RR69State *RR69Create(UIWindow *w){
     UIView *content=s.glass.contentView;
     s.selection=[RR69View new];s.selection.userInteractionEnabled=NO;[content addSubview:s.selection];
     s.tabs=[NSMutableArray new];NSArray *ids=@[@"home",@"friends",@"create",@"inbox",@"profile"];
-    for(NSUInteger i=0;i<5;i++)[s.tabs addObject:RR69Make(s,content,ids[i],RR69Symbol(RR69TabSymbols(NO)[i],24,UIImageSymbolWeightRegular),27,NO)];
+    for(NSUInteger i=0;i<5;i++)[s.tabs addObject:RR69Make(s,content,ids[i],RR69Symbol(RR69TabSymbols(NO)[i],24,UIImageSymbolWeightMedium),27,NO)];
     s.circleButton=RR69Make(s,content,@"expand",nil,26,NO);
     __weak RR69State *weak=s;s.circleButton.fallback=^{RR69State *st=weak;st.collapsed=NO;RR69Layout(st,YES);};
     s.actions=[NSMutableArray new];
     NSArray *railIds=@[@"like",@"comment",@"repost",@"send",@"menu",@"music"];
-    NSArray *railImages=@[RR69Symbol(@"heart",25,UIImageSymbolWeightRegular),RR69Symbol(@"bubble.right",24,UIImageSymbolWeightRegular),RR69Symbol(@"arrow.2.squarepath",23,UIImageSymbolWeightRegular),RR69Symbol(@"paperplane",23,UIImageSymbolWeightRegular),RR69MenuGlyph(29),[UIImage new]];
+    NSArray *railImages=@[RR69Symbol(@"heart",25,UIImageSymbolWeightSemibold),RR69Symbol(@"bubble.right",24,UIImageSymbolWeightSemibold),RR69Symbol(@"arrow.2.squarepath",23,UIImageSymbolWeightSemibold),RR69Symbol(@"paperplane",23,UIImageSymbolWeightSemibold),RR69MenuGlyph(29),[UIImage new]];
     for(NSUInteger i=0;i<6;i++){RR69Button *b=RR69Make(s,s.rail,railIds[i],railImages[i],29,YES);[s.actions addObject:b];}
     s.music=[RR69ImageView new];s.music.contentMode=UIViewContentModeScaleAspectFill;s.music.clipsToBounds=YES;s.music.layer.cornerRadius=6;s.music.layer.borderWidth=1.5;s.music.layer.borderColor=UIColor.whiteColor.CGColor;s.music.userInteractionEnabled=NO;[s.actions[5] addSubview:s.music];
     s.top=[NSMutableArray new];
-    [s.top addObject:RR69Make(s,s.surface,@"header.create",RR69Symbol(@"plus",24,UIImageSymbolWeightRegular),26,NO)];
+    [s.top addObject:RR69Make(s,s.surface,@"header.create",RR69Symbol(@"plus",24,UIImageSymbolWeightMedium),26,NO)];
     [s.top addObject:RR69HeaderLabel(s,@"header.foryou",[@"\u200E" stringByAppendingString:[RR69Text(@"For You",@"لك") stringByAppendingString:@" \u200E⌄"]],YES)];
     [s.top addObject:RR69HeaderLabel(s,@"header.friends",RR69Text(@"Friends",@"الأصدقاء"),NO)];
-    [s.top addObject:RR69Make(s,s.surface,@"header.search",RR69Symbol(@"magnifyingglass",22,UIImageSymbolWeightRegular),26,NO)];
+    [s.top addObject:RR69Make(s,s.surface,@"header.search",RR69Symbol(@"magnifyingglass",22,UIImageSymbolWeightMedium),26,NO)];
     RR69ForceLTR(s.surface,0);
     objc_setAssociatedObject(w,RR69Key,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return s;
@@ -572,7 +683,7 @@ static void RR69ApplyBackground(RR69State *s){
     s.selection.backgroundColor=glass?[UIColor colorWithWhite:1 alpha:.18]:[UIColor colorWithRed:58/255.0 green:62/255.0 blue:66/255.0 alpha:1];
     for(RR69Button *b in s.actions){
         BOOL wantGlass=glass&&RR69HasLiquidGlass()&&b!=s.actions[5];
-        if(wantGlass&&!b.glass){b.glass=[[RR69EffectView alloc] initWithEffect:RR69GlassEffect(YES,YES)];b.glass.userInteractionEnabled=NO;b.glass.clipsToBounds=YES;[b insertSubview:b.glass atIndex:0];}
+        if(wantGlass&&!b.glass){b.glass=[[RR69EffectView alloc] initWithEffect:RR69RailCircleEffect()];b.glass.userInteractionEnabled=NO;b.glass.clipsToBounds=YES;[b insertSubview:b.glass atIndex:0];}
         if(b.glass){b.glass.hidden=!wantGlass;b.glass.layer.cornerRadius=(b.iconSize+12)/2;}
         [b setNeedsLayout];
     }
@@ -587,7 +698,7 @@ static void RR69Diagnose(UIWindow *w,RR69State *s,NSString *method,NSString *evi
             if(r.size.width>40&&r.size.width<W*.8&&CGRectGetMaxY(r)>H*.5)[narrow appendFormat:@" %@@%d,%d,%d,%d",n,(int)r.origin.x,(int)r.origin.y,(int)r.size.width,(int)r.size.height];
         }
         [q addObjectsFromArray:v.subviews];}
-    NSString *line=[NSString stringWithFormat:@"reelsv2 map=%@ active=%lu feed=%d glass=%d mode=%ld bg=%ld narrowVideo=%@ ids=%@",method,(unsigned long)s.activeTab,s.feed,RR69HasLiquidGlass(),(long)s.scrollMode,(long)s.background,narrow.length?narrow:@"none",evidence];
+    NSString *line=[NSString stringWithFormat:@"reelsv2 map=%@ menu=%@ active=%lu feed=%d glass=%d mode=%ld bg=%ld narrowVideo=%@ ids=%@",method,s.menuPath?:@"-",(unsigned long)s.activeTab,s.feed,RR69HasLiquidGlass(),(long)s.scrollMode,(long)s.background,narrow.length?narrow:@"none",evidence];
     if(![line isEqualToString:last]){last=line;JKLog(line);}
 }
 // Arabic captions are right-aligned and reach the screen edge (TikTok's own rail sits on
@@ -669,7 +780,7 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     NSArray *titles=RR69TabTitles();
     for(NSUInteger i=0;i<5;i++){
         RR69Button *t=s.tabs[i];id n=natives[i];
-        [t setIconImage:RR69Symbol(RR69TabSymbols(i==active)[i],24,i==active?UIImageSymbolWeightSemibold:UIImageSymbolWeightRegular)];t.iconSize=27*k;
+        [t setIconImage:RR69Symbol(RR69TabSymbols(i==active)[i],24,i==active?UIImageSymbolWeightSemibold:UIImageSymbolWeightMedium)];t.iconSize=27*k;
         t.accessibilityLabel=titles[i];t.accessibilityTraits=UIAccessibilityTraitButton|(i==active?UIAccessibilityTraitSelected:0);
         RR69Bind(s,t,n==NSNull.null?nil:n,NO);
     }
@@ -686,23 +797,36 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     // Rail: Like, Comment, Repost, Send, Menu, Music. Natives of the settled cell.
     NSMutableDictionary *r=[NSMutableDictionary new];RR69RailButtons(rail,r,0);
     UIView *share=r[@"share"];UIView *more=r[@"more"]?:d[@"more"];
-    NSArray *bind=@[r[@"like"]?:NSNull.null,r[@"comment"]?:NSNull.null,(r[@"repost"]?:share)?:NSNull.null,share?:NSNull.null,(more?:share)?:NSNull.null,d[@"music"]?:NSNull.null];
+    // Menu: TikTok's original long-press panel; else a real native "more" control; else hidden.
+    NSString *menuAction=nil;UILongPressGestureRecognizer *press=s.feed?RR69MenuPress(rail,&menuAction):nil;
+    NSString *menuPath=press?@"native-longpress":(more&&more!=share?@"native-more":@"hidden");
+    s.menuPress=press;
+    if(![menuPath isEqualToString:s.menuPath]||(menuAction&&![menuAction isEqualToString:s.menuAction])){
+        if(s.feed)JKLog([NSString stringWithFormat:@"reelsv2 menu=%@ action=%@",menuPath,menuAction?:(more?NSStringFromClass(more.class):@"none")]);}
+    s.menuPath=menuPath;s.menuAction=menuAction;
+    RR69Button *menuButton=s.actions[4];
+    menuButton.fallback=press?^{RR69State *st=weak;UILongPressGestureRecognizer *g=st.menuPress;
+        BOOL fired=g&&RR69FireLongPress(g);JKLog([NSString stringWithFormat:@"reelsv2 menu=native-longpress fired=%d action=%@",fired,st.menuAction]);}:nil;
+    UIView *menuNative=press?nil:([menuPath isEqualToString:@"native-more"]?more:nil);
+    NSArray *bind=@[r[@"like"]?:NSNull.null,r[@"comment"]?:NSNull.null,(r[@"repost"]?:share)?:NSNull.null,share?:NSNull.null,menuNative?:NSNull.null,d[@"music"]?:NSNull.null];
+    BOOL menuShown=s.feed&&![menuPath isEqualToString:@"hidden"];
     // Instagram spacing inside the 375pt column (icon tops relative to the column).
-    CGFloat tops[]={0,70,143,218,291,337},heights[]={52,52,52,52,30,30};
+    // Without Menu the rail collapses to 4 buttons, still bottom-aligned above the sound.
+    CGFloat lift=menuShown?0:54;
+    CGFloat tops[]={0+lift,70+lift,143+lift,218+lift,291,337},heights[]={52,52,52,52,30,30};
     NSArray *railLabels=@[RR69Text(@"Like",@"إعجاب"),RR69Text(@"Comment",@"تعليق"),RR69Text(@"Repost",@"إعادة نشر"),RR69Text(@"Send",@"إرسال"),RR69Text(@"More",@"المزيد"),RR69Text(@"Sound",@"الصوت")];
     for(NSUInteger i=0;i<6;i++){
         RR69Button *b=s.actions[i];UIView *v=bind[i]==NSNull.null?nil:bind[i];
         BOOL count=i==0||i==1||i==3||(i==2&&r[@"repost"]!=nil);
-        RR69Bind(s,b,v,count);b.hidden=!s.feed||!v;b.accessibilityLabel=railLabels[i];
+        RR69Bind(s,b,v,count);b.hidden=i==4?!menuShown:(!s.feed||!v);b.accessibilityLabel=railLabels[i];
         b.iconSize=i==5?30*k:29*k;
         // 44pt touch target centred on the 29pt column, so the glass circle is never clipped.
         RR69Place(b,CGRectMake(-7.5*k,tops[i]*k,44*k,heights[i]*k));[b setNeedsLayout];
     }
     BOOL liked=[r[@"like"] isKindOfClass:UIControl.class]&&[(UIControl *)r[@"like"] isSelected];
-    [s.actions[0] setIconImage:RR69Symbol(liked?@"heart.fill":@"heart",25,UIImageSymbolWeightRegular)];
-    s.actions[0].icon.tintColor=liked?[UIColor colorWithRed:1 green:.19 blue:.25 alpha:1]:UIColor.whiteColor;
+    [s.actions[0] setIconImage:RR69SymbolColor(liked?@"heart.fill":@"heart",25,UIImageSymbolWeightSemibold,liked?[UIColor colorWithRed:1 green:.19 blue:.25 alpha:1]:UIColor.whiteColor)];
     s.music.image=RR69FirstImage(d[@"music"],0);RR69Place(s.music,CGRectMake(7.5*k,0,29*k,29*k));s.music.hidden=s.music.image==nil;
-    if(!s.music.image)[s.actions[5] setIconImage:RR69Symbol(@"music.note",20,UIImageSymbolWeightRegular)];else [s.actions[5] setIconImage:nil];
+    if(!s.music.image)[s.actions[5] setIconImage:RR69Symbol(@"music.note",20,UIImageSymbolWeightSemibold)];else [s.actions[5] setIconImage:nil];
     // Header: + (Create), For You, Friends, Search. Physical left-to-right.
     CGFloat top=w.safeAreaInsets.top+6*k;
     RR69Place(s.top[0],CGRectMake(10*k,top,40*k,40*k));

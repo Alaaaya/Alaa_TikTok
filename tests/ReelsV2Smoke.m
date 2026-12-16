@@ -28,6 +28,11 @@ static void RTLSetFrame(UIView *self,SEL _cmd,CGRect f){
 @interface FixtureRecorder:NSObject @end
 @implementation FixtureRecorder
 - (void)tap:(UIView *)sender{NSString *n=objc_getAssociatedObject(sender,"fixture.id");[gTaps addObject:n?:@"?"];}
+// TikTok-like long-press options panel handler: acts on Began, at a point inside the video.
+- (void)handleLongPress:(UILongPressGestureRecognizer *)g{
+    if(g.state!=UIGestureRecognizerStateBegan)return;
+    CGPoint p=[g locationInView:g.view];[gTaps addObject:CGRectContainsPoint(g.view.bounds,p)?@"longpress":@"longpress-outside"];
+}
 @end
 static FixtureRecorder *gRecorder;
 @interface AWEFeedSlidingScrollView:UIScrollView
@@ -65,6 +70,8 @@ static FixtureRecorder *gRecorder;
 @implementation AWEPlayInteractionMusicView @end
 @interface AWEPlayInteractionAuthorView:UIView @end
 @implementation AWEPlayInteractionAuthorView @end
+@interface AWEPlayInteractionView:UIView @end
+@implementation AWEPlayInteractionView @end
 @interface TTPlayerView:UIView @end
 @implementation TTPlayerView @end
 
@@ -84,6 +91,10 @@ static UIView *BuildCell(CGFloat W,CGFloat H,NSUInteger index){
     UIImageView *frame=[[UIImageView alloc] initWithImage:Bundled(@"reelsv2-frame.jpg")];frame.contentMode=UIViewContentModeScaleAspectFill;frame.clipsToBounds=YES;
     frame.frame=CGRectMake(0,0,W,H);frame.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;player.clipsToBounds=YES;[player addSubview:frame];[cell addSubview:player];
     if(index!=0){UIView *tint=[[UIView alloc] initWithFrame:player.bounds];tint.backgroundColor=[UIColor colorWithHue:index*.3 saturation:.6 brightness:.3 alpha:.55];[player addSubview:tint];}
+    // Interaction view with TikTok's long-press options panel recognizer.
+    AWEPlayInteractionView *interaction=[[AWEPlayInteractionView alloc] initWithFrame:CGRectMake(0,0,W,H-83)];
+    UILongPressGestureRecognizer *press=[[UILongPressGestureRecognizer alloc] initWithTarget:gRecorder action:@selector(handleLongPress:)];[interaction addGestureRecognizer:press];
+    [cell addSubview:interaction];
     // Native right rail with avatar, like, comment, save, share and music disc.
     TTKFeedRightInteractionStackView *rail=[[TTKFeedRightInteractionStackView alloc] initWithFrame:CGRectMake(W-64,H-83-470,60,450)];
     [cell addSubview:rail];
@@ -158,6 +169,7 @@ static void SetMode(NSInteger m){[NSUserDefaults.standardUserDefaults setInteger
 static void SetBg(NSInteger b){[NSUserDefaults.standardUserDefaults setInteger:b forKey:@"tt.reference69.barBackground"];}
 static void Tap(UIView *root,NSString *ident){UIControl *c=(id)Find(root,ident);[c sendActionsForControlEvents:UIControlEventTouchUpInside];}
 static NSString *Docs(void){return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject;}
+static NSString *DebugLog(void){return [NSString stringWithContentsOfFile:[Docs() stringByAppendingPathComponent:@"joker_debug.txt"] encoding:NSUTF8StringEncoding error:nil]?:@"";}
 static void Shot(UIWindow *w,NSString *name){
     UIGraphicsImageRenderer *r=[[UIGraphicsImageRenderer alloc] initWithBounds:w.bounds];
     UIImage *im=[r imageWithActions:^(UIGraphicsImageRendererContext *c){[w drawViewHierarchyInRect:w.bounds afterScreenUpdates:YES];}];
@@ -182,9 +194,21 @@ static void RunTests(UIWindow *w){
     Check(CGRectGetMinX(WR(Find(root,@"reelsv2.header.create")))<CGRectGetMinX(WR(Find(root,@"reelsv2.header.search"))),[L stringByAppendingString:@" header + on the left, search on the right"]);
     for(NSString *i in ids){[gTaps removeAllObjects];Tap(root,[@"reelsv2." stringByAppendingString:i]);
         Check(gTaps.count==1&&[gTaps.lastObject isEqualToString:i],[NSString stringWithFormat:@"%@ bar %@ opens native %@ (got %@)",L,i,i,[gTaps componentsJoinedByString:@","]]);}
-    NSDictionary *rail=@{@"like":@"like",@"comment":@"comment",@"repost":@"share",@"send":@"share",@"menu":@"share"};
+    NSDictionary *rail=@{@"like":@"like",@"comment":@"comment",@"repost":@"share",@"send":@"share",@"menu":@"longpress"};
     for(NSString *k in rail){[gTaps removeAllObjects];Tap(root,[@"reelsv2." stringByAppendingString:k]);
         Check([gTaps.lastObject isEqualToString:rail[k]],[NSString stringWithFormat:@"%@ rail %@ -> native %@ (got %@)",L,k,rail[k],gTaps.lastObject]);}
+    // Menu: TikTok's original long-press panel, never the share sheet; hidden when absent.
+    UIView *menu=Find(root,@"reelsv2.menu"),*send=Find(root,@"reelsv2.send");
+    Check(!menu.hidden&&[DebugLog() containsString:@"reelsv2 menu=native-longpress"],[L stringByAppendingString:@" menu opens TikTok's native long-press panel (log menu=native-longpress)"]);
+    CGFloat sendY=CGRectGetMinY(WR(send));
+    for(int i=0;i<3;i++)for(UIView *v in gFeedCells[i].subviews)for(UIGestureRecognizer *g in v.gestureRecognizers)g.enabled=NO;
+    Apply(w);
+    Check(menu.hidden&&!send.hidden&&CGRectGetMinY(WR(send))>sendY+1&&[DebugLog() containsString:@"reelsv2 menu=hidden"],[NSString stringWithFormat:@"%@ menu hidden without a native long-press (rail collapses to 4, send %.0f->%.0f)",L,sendY,CGRectGetMinY(WR(send))]);
+    for(int i=0;i<3;i++)for(UIView *v in gFeedCells[i].subviews)for(UIGestureRecognizer *g in v.gestureRecognizers)g.enabled=YES;
+    Apply(w);Check(!menu.hidden&&fabs(CGRectGetMinY(WR(send))-sendY)<1,[L stringByAppendingString:@" menu returns when the long-press is back"]);
+    // Crisp white icons: solid white original-rendered glyphs.
+    UIImageView *likeIcon=nil;for(UIView *v in like.subviews)if([v isKindOfClass:UIImageView.class]&&((UIImageView *)v).image)likeIcon=(id)v;
+    Check(likeIcon.image.renderingMode==UIImageRenderingModeAlwaysOriginal&&likeIcon.layer.shadowOpacity>=.3,[L stringByAppendingString:@" rail icons solid white with dark shadow"]);
     [gTaps removeAllObjects];Tap(root,@"reelsv2.header.search");Check([gTaps.lastObject isEqualToString:@"search"],[L stringByAppendingString:@" header search -> native search"]);
     Check([gBar.layer.mask.name isEqualToString:@"rr69.mask"],[L stringByAppendingString:@" native tab bar hidden"]);
     BOOL rails=YES;for(int i=0;i<3;i++)for(UIView *v in gFeedCells[i].subviews){NSString *n=NSStringFromClass(v.class);if(([n isEqualToString:@"TTKFeedRightInteractionStackView"]||[n isEqualToString:@"AWEPlayInteractionMusicView"])&&![v.layer.mask.name isEqualToString:@"rr69.mask"])rails=NO;}
@@ -273,6 +297,7 @@ static void RunState(UIWindow *w){
     Log(@"fixture tweak=%@ state=%@ rtl=%d lang=%@",gTweak,gState,gRTL,NSLocale.preferredLanguages.firstObject);
     if(gRTL){Method m=class_getInstanceMethod(UIView.class,@selector(setFrame:));gSetFrame=method_getImplementation(m);method_setImplementation(m,(IMP)RTLSetFrame);}
     gTaps=[NSMutableArray new];gRecorder=[FixtureRecorder new];
+    if(test)[NSFileManager.defaultManager removeItemAtPath:[Docs() stringByAppendingPathComponent:@"joker_debug.txt"] error:nil];
     NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
     [d setInteger:1 forKey:@"tt.interface.style"];[d setBool:YES forKey:@"tt.reference69.enabled"];[d setBool:YES forKey:@"tt.reference69.migrated"];[d setBool:YES forKey:@"alaa_tt_glass_enabled"];
     self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];

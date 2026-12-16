@@ -25,6 +25,9 @@ assert 'UIImpactFeedbackStyleLight' in s and 'lastHomeTap<.35' in s
 assert 'CGPoint previous=self.contentOffset;' in t and 'RR69Scroll(self,previous)' in t
 assert 'usingSpringWithDamping' in s and 'scheduledTimer' not in s
 assert 'CGRectMake(22*k,H-82*k,W-44*k,60*k)' in s and 'CGRectMake(385*k,railTop,29*k,375*k)' in s and 'H-111*k' in s
-for proof in ['bar order physical LTR','side rail on the right','opens native','Default: fixed, no motion','Slight shrink','Single button','Hide: bar slides down','Transparent: alpha 0.3','double-tap Home','Solid background','5 localized options','settings forced LTR','unknown tab labels still map']:
+# Menu: original long-press panel or hidden, never the share sheet. Crisp white icons.
+assert 'RR69FireLongPress' in s and '@"native-longpress"' in s and '@"hidden"' in s and 'reelsv2 menu=' in s
+assert '(more?:share)' not in s and 'UIImageRenderingModeAlwaysOriginal' in s and 'RR69RailCircleEffect' in s
+for proof in ['menu opens TikTok','menu hidden without a native long-press','rail icons solid white','bar order physical LTR','side rail on the right','opens native','Default: fixed, no motion','Slight shrink','Single button','Hide: bar slides down','Transparent: alpha 0.3','double-tap Home','Solid background','5 localized options','settings forced LTR','unknown tab labels still map']:
     assert proof in fixture,proof
 print('PASS 70 Reels v2 five-mode config, physical LTR, identity tabs, masked natives, gated legacy stretch, glass/haptic/double-tap, fixture proofs')
