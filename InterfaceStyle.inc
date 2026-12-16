@@ -641,6 +641,7 @@ static void JKInstaPass(UIView *v,BOOL on,NSUInteger depth){
 }
 static void JKInstaApplyAll(void){
     BOOL on=JKStyleOn();static NSString *last;
+    for(UIWindow *w in TT48Windows())if(RR69Tracking(w))return;
     JKHits=[NSMutableDictionary new];JKGeo=[NSMutableString new];JKReasons=[NSMutableDictionary new];JKStyled=JKSkipped=0;JKNodes=0;JKDeep=0;NSArray *ws=TT48Windows();
     for(UIWindow *w in ws)RR69Release(objc_getAssociatedObject(w,RR69Key));
     // Release motion ownership BEFORE native paint/geometry restoration.

@@ -14,7 +14,7 @@
 @property(nonatomic,copy) NSString *imageNameString;
 @end
 @implementation AWEFeedVideoButton @end
-@interface AWEPlayInteractionMusicView:UIControl @end
+@interface AWEPlayInteractionMusicView:UIView @end
 @implementation AWEPlayInteractionMusicView @end
 static void Assert(BOOL ok,NSString *message){if(!ok){NSLog(@"FAIL %@",message);exit(1);}NSLog(@"PASS %@",message);}
 static UIView *Find(UIView *v,NSString *name){if([v.accessibilityLabel isEqual:name]||[v.accessibilityIdentifier isEqual:name])return v;for(UIView *c in v.subviews){UIView *f=Find(c,name);if(f)return f;}return nil;}
@@ -30,7 +30,7 @@ static void Shot(UIWindow *w,NSString *name){
 @property(nonatomic,strong) NSMutableDictionary *hits;
 @end
 @implementation R69App
-- (void)hit:(UIControl *)c{NSString *key=c.accessibilityIdentifier;self.hits[key]=@([self.hits[key] integerValue]+1);}
+- (void)hit:(id)sender{UIView *c=[sender isKindOfClass:UIGestureRecognizer.class]?((UIGestureRecognizer *)sender).view:sender;NSString *key=c.accessibilityIdentifier;self.hits[key]=@([self.hits[key] integerValue]+1);}
 - (void)wire:(UIControl *)c key:(NSString *)key{c.accessibilityIdentifier=key;[c addTarget:self action:@selector(hit:) forControlEvents:UIControlEventTouchUpInside];}
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options{
     self.hits=[NSMutableDictionary new];self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
@@ -46,24 +46,43 @@ static void Shot(UIWindow *w,NSString *name){
     NSArray *railNames=@[@"like",@"comment",@"save",@"share"],*counts=@[@"85.8K",@"161",@"1,631",@"9,228"];
     NSMutableArray *actions=[NSMutableArray new];
     for(NSUInteger i=0;i<4;i++){AWEFeedVideoButton *b=[[AWEFeedVideoButton alloc] initWithFrame:CGRectMake(0,i*65,58,64)];b.imageNameString=railNames[i];[self wire:b key:railNames[i]];UILabel *l=[[UILabel alloc] initWithFrame:CGRectMake(0,36,58,18)];l.text=counts[i];[b addSubview:l];UIImageView *glyph=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"heart.fill"]];glyph.frame=CGRectMake(12,0,32,32);[b addSubview:glyph];[rail addSubview:b];[actions addObject:b];}
-    AWEPlayInteractionMusicView *music=[[AWEPlayInteractionMusicView alloc] initWithFrame:CGRectMake(0,270,42,42)];[self wire:music key:@"music"];
+    AWEPlayInteractionMusicView *music=[[AWEPlayInteractionMusicView alloc] initWithFrame:CGRectMake(0,270,42,42)];music.accessibilityIdentifier=@"music";UITapGestureRecognizer *musicTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(hit:)];[music addGestureRecognizer:musicTap];
     UIGraphicsImageRenderer *art=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(40,40)];UIImage *thumb=[art imageWithActions:^(UIGraphicsImageRendererContext *ctx){[[UIColor colorWithRed:.65 green:.31 blue:.16 alpha:1] setFill];UIRectFill(CGRectMake(0,0,40,40));[[UIColor colorWithWhite:.9 alpha:1] setFill];UIRectFill(CGRectMake(14,8,12,24));}];[music addSubview:[[UIImageView alloc] initWithImage:thumb]];[rail addSubview:music];
+    UIControl *comment=actions[1];[comment removeTarget:self action:@selector(hit:) forControlEvents:UIControlEventTouchUpInside];UITapGestureRecognizer *commentTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(hit:)];[comment addGestureRecognizer:commentTap];
     void (*apply)(UIWindow *)=dlsym(RTLD_DEFAULT,"TTReference69Apply");void (*restore)(UIWindow *)=dlsym(RTLD_DEFAULT,"TTReference69Restore");Assert(apply&&restore,@"69 production entry points exported");
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
         apply(self.window);UIView *surface=Find(self.window,@"reference69.surface");Assert(surface!=nil,@"69 production renderer attached");
-        Assert(bar.alpha==0&&rail.alpha==0,@"69 native paint replaced without removing native controls");
-        NSArray *labels=@[@"Home",@"For You",@"Inbox",@"Search",@"Profile",@"Create",@"Reels header",@"Friends",@"Like",@"Comment",@"Repost in share sheet",@"Send",@"Music"];
+        Assert(bar.alpha==1&&rail.alpha==1,@"69 native interaction ancestors remain visible");
+        NSArray *labels=@[@"Home",@"For You",@"Inbox",@"Search",@"Profile",@"Create",@"Reels header",@"Friends",@"Like",@"Repost in share sheet",@"Send"];
         for(NSString *name in labels){UIButton *button=(id)Find(surface,name);Assert(button!=nil&&button.enabled,[NSString stringWithFormat:@"69 available %@",name]);[button sendActionsForControlEvents:UIControlEventTouchUpInside];}
         Assert([self.hits[@"home"] integerValue]==3,@"69 both dock feed icons and header call native Home");
-        for(NSString *key in @[@"friends",@"create",@"inbox",@"search",@"profile",@"like",@"comment",@"music"])Assert([self.hits[key] integerValue]==1,[NSString stringWithFormat:@"69 native %@ action exactly once",key]);
+        for(NSString *key in @[@"friends",@"create",@"inbox",@"search",@"profile",@"like"])Assert([self.hits[key] integerValue]==1,[NSString stringWithFormat:@"69 native %@ action exactly once",key]);
         Assert([self.hits[@"share"] integerValue]==2,@"69 Repost and Send both call native share");
-        UIButton *more=(id)Find(surface,@"More");Assert(more.menu.children.count==2&&more.showsMenuAsPrimaryAction,@"69 Save remains accessible in native context menu");
+        // Physical hit testing must return the original gesture-capable source,
+        // not a proxy that merely happens to support sendActions in this fixture.
+        NSArray *physicalLabels=@[@"Home",@"For You",@"Comment",@"Repost in share sheet",@"Send",@"Music"];
+        NSArray *physicalSources=@[tabs[0],tabs[0],comment,actions[3],actions[3],music];
+        for(NSUInteger i=0;i<physicalLabels.count;i++){
+            UIView *button=Find(surface,physicalLabels[i]);CGPoint point=[button convertPoint:CGPointMake(CGRectGetMidX(button.bounds),17) toView:self.window];
+            UIView *hit=[self.window hitTest:point withEvent:nil];Assert(hit==physicalSources[i],[NSString stringWithFormat:@"69 physical hit returns original %@",physicalLabels[i]]);
+        }
+        Assert([comment.gestureRecognizers containsObject:commentTap]&&[music.gestureRecognizers containsObject:musicTap],@"69 original gesture recognizers remain attached");
+        UIButton *more=(id)Find(surface,@"More");[more sendActionsForControlEvents:UIControlEventTouchUpInside];
+        UIButton *saveRow=(id)Find(surface,@"Save");UIButton *moreRow=(id)Find(surface,@"More options");
+        Assert(saveRow.enabled&&moreRow.enabled,@"69 native Save and More rows accessible");
+        CGPoint savePoint=[saveRow convertPoint:CGPointMake(92,24) toView:self.window];Assert([self.window hitTest:savePoint withEvent:nil]==actions[2],@"69 Save row physically hits original Save");
+        [saveRow sendActionsForControlEvents:UIControlEventTouchUpInside];Assert([self.hits[@"save"] integerValue]==1,@"69 Save row invokes native action");
+        [moreRow sendActionsForControlEvents:UIControlEventTouchUpInside];Assert([self.hits[@"share"] integerValue]==3,@"69 More row uses native share fallback");
+        [more sendActionsForControlEvents:UIControlEventTouchUpInside];
         [self.window layoutIfNeeded];Shot(self.window,@"69-reference-portrait");
         UIView *first=surface;apply(self.window);Assert(Find(self.window,@"reference69.surface")==first,@"69 repeated layout reuses surface");
         for(int i=0;i<20;i++)apply(self.window);Assert(Find(self.window,@"reference69.surface")==first,@"69 repeated lifecycle remains stable");
-        restore(self.window);Assert(bar.alpha>.99&&rail.alpha>.99&&search.alpha>.99,@"69 restore releases all native paint");Assert(!Find(self.window,@"reference69.surface"),@"69 restore removes custom hit regions");
+        restore(self.window);Assert(bar.alpha>.99&&rail.alpha>.99&&search.alpha>.99,@"69 restore releases all native paint");Assert(!Find(self.window,@"reference69.surface"),@"69 restore removes custom hit regions");Assert(comment.gestureRecognizers.count==1&&music.gestureRecognizers.count==1,@"69 restore releases only added passive observers");Assert(CGAffineTransformIsIdentity(comment.transform)&&CGAffineTransformIsIdentity(music.transform),@"69 restore releases native geometry");
         apply(self.window);Shot(self.window,@"69-reference-restored-reapplied");
-        NSLog(@"PASS Reference69 production layout, native routing, reuse and restoration");fflush(stdout);exit(0);
+        // Artwork disappearing on reuse must restore a real music glyph.
+        UIImageView *nativeArt=(id)music.subviews.firstObject;nativeArt.image=nil;apply(self.window);UIButton *musicProxy=(id)Find(Find(self.window,@"reference69.surface"),@"Music");Assert(musicProxy.currentImage!=nil,@"69 music fallback restored after artwork disappears");
+        [search removeFromSuperview];apply(self.window);UIButton *searchProxy=(id)Find(Find(self.window,@"reference69.surface"),@"Search");[searchProxy sendActionsForControlEvents:UIControlEventTouchUpInside];restore(self.window);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.6*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(!Find(self.window,@"reference69.surface"),@"69 delayed Search cannot recreate restored overlay");NSLog(@"PASS Reference69 production layout, native routing, reuse and restoration");fflush(stdout);exit(0);});
     });return YES;
 }
 @end
