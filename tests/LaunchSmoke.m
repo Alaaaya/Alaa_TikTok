@@ -13,6 +13,7 @@
 
 @interface LaunchDelegate : UIResponder <UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
+@property(nonatomic) BOOL exercised;
 @end
 @implementation LaunchDelegate
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
@@ -20,6 +21,12 @@
     self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     UIViewController *root=[UIViewController new];self.window.rootViewController=root;
     [self.window makeKeyAndVisible];
+    return YES;
+}
+- (void)applicationDidBecomeActive:(UIApplication *)app {
+    if(self.exercised)return;self.exercised=YES;
+    fprintf(stderr,"STAGE application active, beginning lifecycle stress\n");fflush(stderr);
+    UIViewController *root=self.window.rootViewController;
     TTKTabBar *bar=[[TTKTabBar alloc] initWithFrame:CGRectMake(0,650,390,84)];
     for(int i=0;i<5;i++){
         UIControl *button=i==2?[AWETabBarPlusButton new]:[TTKTabBarButton new];
@@ -45,7 +52,6 @@
         fprintf(stderr,"PASS production dylib dlopen, native hooks, startup and repeated UIKit lifecycle\n");fflush(stderr);
         exit(0);
     });
-    return YES;
 }
 @end
 int main(int argc,char **argv){

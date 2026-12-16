@@ -6,7 +6,7 @@ import sys
 output = pathlib.Path('settings-shots')
 output.mkdir(exist_ok=True)
 udid = sys.argv[1]
-predicate = ('process == "JokerPreview" OR process CONTAINS[c] "ColorPicker" '
+predicate = ('process == "JokerPreview" OR process == "AlaaLaunchSmoke" OR process CONTAINS[c] "ColorPicker" '
              'OR subsystem BEGINSWITH "com.apple.UIKit" '
              'OR subsystem CONTAINS[c] "CoreSimulator" '
              'OR process == "SpringBoard" OR process == "runningboardd"')
@@ -32,7 +32,7 @@ with (output / 'picker-crash-reports.log').open('wb') as stream:
     try:
         candidates = [p for p in reports.iterdir() if p.is_file() and
                       any(term in p.name.lower() for term in
-                          ('joker', 'colorpicker', 'springboard', 'simulator'))]
+                          ('joker', 'alaalaunch', 'colorpicker', 'springboard', 'simulator'))]
         for path in sorted(candidates, key=lambda p: p.stat().st_mtime, reverse=True)[:8]:
             stream.write(f'\nReport {path.name}\n'.encode())
             with path.open('rb') as report:

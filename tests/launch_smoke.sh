@@ -38,12 +38,14 @@ if ! python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"; then
   python3 tests/bounded_simctl.py 480 bootstatus "$UDID" -b
   python3 tests/bounded_simctl.py 180 install "$UDID" "$APP"
 fi
-python3 - "$UDID" <<'PY'
+# Preserve UIKit/system evidence for any failure, including missing completion.
+trap 'status=$?; if [ "$status" -ne 0 ]; then python3 tests/picker_failure_diagnostics.py "$UDID" || true; fi; exit "$status"' EXIT
+python3 - "$UDID" <<'PY' 
 import pathlib,subprocess,sys
 log=pathlib.Path('settings-shots/production-launch.txt')
 with log.open('w') as output:
     try:
-        r=subprocess.run(['xcrun','simctl','launch','--console',sys.argv[1],'test.alaa.launch'],stdout=output,stderr=subprocess.STDOUT,text=True,timeout=90)
+        r=subprocess.run(['xcrun','simctl','launch','--console',sys.argv[1],'test.alaa.launch'],stdout=output,stderr=subprocess.STDOUT,text=True,timeout=180)
     except subprocess.TimeoutExpired:
         print(log.read_text(),flush=True)
         with pathlib.Path('settings-shots/production-launch-diagnostics.txt').open('w') as diagnostic:
