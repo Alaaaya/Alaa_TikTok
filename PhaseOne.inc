@@ -732,7 +732,7 @@ static UIView *TT122Material(CGRect frame) {
         }
         CVPixelBufferLockBaseAddress(pixel,0);
         CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
-        CGContextRef context=CGBitmapContextCreate(CVPixelBufferGetBaseAddress(pixel),720,720,8,CVPixelBufferGetBytesPerRow(pixel),space,kCGImageAlphaNoneSkipFirst);
+        CGContextRef context=CGBitmapContextCreate(CVPixelBufferGetBaseAddress(pixel),720,720,8,CVPixelBufferGetBytesPerRow(pixel),space,(CGBitmapInfo)kCGImageAlphaNoneSkipFirst);
         CGColorSpaceRelease(space);
         if (!context) {
             CVPixelBufferUnlockBaseAddress(pixel,0);CVPixelBufferRelease(pixel);[writer cancelWriting];
