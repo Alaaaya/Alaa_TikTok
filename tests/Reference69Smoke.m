@@ -113,7 +113,10 @@ static void ScrollTest(UIWindow *window,NSArray *tabs,void (*apply)(UIWindow *))
     apply(window);Assert(!circle.hidden&&fabs(dock.bounds.size.width-56)<.1,@"69 relayout preserves circle state");
     Shot(window,@"69-scroll-circle");
     CGPoint circlePoint=[circle convertPoint:CGPointMake(28,28) toView:window];
-    Assert([window hitTest:circlePoint withEvent:nil]==circle,@"69 physical circle hit never routes native tab");
+    UIView *circleHit=[window hitTest:circlePoint withEvent:nil];
+    NSLog(@"69 circle hit diagnostics hit=%@ expected=%@ point=%@ circleFrame=%@ dockFrame=%@ hidden=%d alpha=%g surfaceFrame=%@ ancestry=%@",circleHit,circle,NSStringFromCGPoint(circlePoint),NSStringFromCGRect(circle.frame),NSStringFromCGRect(dock.frame),circle.hidden,circle.alpha,NSStringFromCGRect(surface.frame),surface.superview.subviews);
+    NSLog(@"69 surface-local hit=%@ dock-local hit=%@",[surface hitTest:[window convertPoint:circlePoint toView:surface] withEvent:nil],[dock hitTest:[window convertPoint:circlePoint toView:dock] withEvent:nil]);
+    Assert(circleHit==circle,@"69 physical circle hit never routes native tab");
     scroll.contentOffset=CGPointMake(0,90);Assert(circle.hidden&&dock.bounds.size.width>56,@"69 up expands");
     scroll.contentOffset=CGPointMake(0,130);
     [circle sendActionsForControlEvents:UIControlEventTouchUpInside];Assert(circle.hidden,@"69 tapping circle expands without tab activation");

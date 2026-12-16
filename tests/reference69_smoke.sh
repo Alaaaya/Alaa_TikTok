@@ -22,6 +22,15 @@ PLIST
 codesign --force --sign - "$APP/LaunchTweak.dylib"
 codesign --force --sign - "$APP"
 UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
+# Preserve rendered evidence even when a strict native assertion exits early.
+collect_reference69_shots() {
+  local container
+  container=$(xcrun simctl get_app_container "$UDID" test.alaa.reference69 data) || return 0
+  if [ -d "$container/Documents/shots" ]; then
+    find "$container/Documents/shots" -name '*.png' -exec cp {} settings-shots/reference69/ \;
+  fi
+}
+trap collect_reference69_shots EXIT
 python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"
 for mode in --settings-default --settings-off-relaunch --settings-on-relaunch --settings-zero-relaunch; do
   python3 tests/bounded_simctl.py 150 launch --console "$UDID" test.alaa.reference69 "$mode" 2>&1 | tee -a settings-shots/reference69/settings-log.txt
