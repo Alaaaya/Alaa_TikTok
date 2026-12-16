@@ -58,6 +58,7 @@ static BOOL JK62FixtureReduceMotion(void){return JK62FixtureReduce;}
 #define JK62_FIXTURE 1
 #define UIAccessibilityIsReduceMotionEnabled JK62FixtureReduceMotion
 #include "../InterfaceStyle.inc"
+#include "../TikDogSettings69.inc"
 #include "../FeedTransitions65.inc"
 #undef UIAccessibilityIsReduceMotionEnabled
 #include "feed65_fixture.inc"
