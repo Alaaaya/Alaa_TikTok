@@ -17,8 +17,8 @@ targets:
     platform: iOS
     sources:
       - Reference69Smoke.m
-    resources:
-      - LaunchTweak.dylib
+      - path: LaunchTweak.dylib
+        buildPhase: resources
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: test.alaa.reference69.ui
       GENERATE_INFOPLIST_FILE: YES
@@ -48,6 +48,8 @@ schemes:
         - Gestures
 YAML
 (cd /tmp/reference69-ui && xcodegen generate)
+# The simulator fixture must load the production payload, never an empty shell.
+grep -q 'LaunchTweak.dylib in Resources' /tmp/reference69-ui/Reference69.xcodeproj/project.pbxproj
 UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
 xcodebuild test -project /tmp/reference69-ui/Reference69.xcodeproj -scheme Reference69 -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$PWD/settings-shots/reference69/Gestures.xcresult" CODE_SIGNING_ALLOWED=NO > settings-shots/reference69/gestures-build.log 2>&1 || { tail -100 settings-shots/reference69/gestures-build.log; exit 1; }
 tail -25 settings-shots/reference69/gestures-build.log
