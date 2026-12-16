@@ -29,7 +29,10 @@ static void CrashTrace(int sig){const char marker[]="FAIL Reference69 fatal sign
 @implementation AWEFeedVideoButton @end
 @interface AWEPlayInteractionMusicView:UIView @end
 @implementation AWEPlayInteractionMusicView @end
-static void Assert(BOOL ok,NSString *message){if(!ok){NSLog(@"FAIL %@",message);exit(1);}NSLog(@"PASS %@",message);}
+// NSLog uses asynchronous system logging and can lose the final assertion at
+// process exit. CI consumes the attached console, so write its proof directly.
+static void FixtureLog(NSString *format,...){va_list args;va_start(args,format);NSString *text=[[NSString alloc] initWithFormat:format arguments:args];va_end(args);fprintf(stderr,"%s\n",text.UTF8String);fflush(stderr);}
+static void Assert(BOOL ok,NSString *message){if(!ok){FixtureLog(@"FAIL %@",message);exit(1);}FixtureLog(@"PASS %@",message);}
 static UIView *Find(UIView *v,NSString *name){if([v.accessibilityLabel isEqual:name]||[v.accessibilityIdentifier isEqual:name])return v;for(UIView *c in v.subviews){UIView *f=Find(c,name);if(f)return f;}return nil;}
 // This native fixture class exists before dlopen, so the production Logos hook
 // attaches exactly as it does to the separately signed settings implementation.
@@ -98,7 +101,7 @@ static void SettingsTest(NSString *mode){
     Assert([defaults integerForKey:@"tt.reference69.scrollMode"]==(saved+1)%3,@"69 standalone picker action persists mode");
     [defaults setInteger:saved forKey:@"tt.reference69.scrollMode"];
     [defaults synchronize];
-    NSLog(@"PASS Reference69 TikDog settings %@",mode);fflush(stdout);exit(0);
+    FixtureLog(@"PASS Reference69 TikDog settings %@",mode);fflush(stdout);exit(0);
 }
 static void Shot(UIWindow *w,NSString *name){
     NSString *dir=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"shots"];
@@ -133,8 +136,8 @@ static void ScrollTest(UIWindow *window,NSArray *tabs,void (*apply)(UIWindow *))
     Shot(window,@"69-scroll-circle");
     CGPoint circlePoint=[circle convertPoint:CGPointMake(28,28) toView:window];
     UIView *circleHit=[window hitTest:circlePoint withEvent:nil];
-    NSLog(@"69 circle hit diagnostics hit=%@ expected=%@ point=%@ circleFrame=%@ dockFrame=%@ hidden=%d alpha=%g surfaceFrame=%@ ancestry=%@",circleHit,circle,NSStringFromCGPoint(circlePoint),NSStringFromCGRect(circle.frame),NSStringFromCGRect(dock.frame),circle.hidden,circle.alpha,NSStringFromCGRect(surface.frame),surface.superview.subviews);
-    NSLog(@"69 surface-local hit=%@ dock-local hit=%@",[surface hitTest:[window convertPoint:circlePoint toView:surface] withEvent:nil],[dock hitTest:[window convertPoint:circlePoint toView:dock] withEvent:nil]);
+    FixtureLog(@"69 circle hit diagnostics hit=%@ expected=%@ point=%@ circleFrame=%@ dockFrame=%@ hidden=%d alpha=%g surfaceFrame=%@ ancestry=%@",circleHit,circle,NSStringFromCGPoint(circlePoint),NSStringFromCGRect(circle.frame),NSStringFromCGRect(dock.frame),circle.hidden,circle.alpha,NSStringFromCGRect(surface.frame),surface.superview.subviews);
+    FixtureLog(@"69 surface-local hit=%@ dock-local hit=%@",[surface hitTest:[window convertPoint:circlePoint toView:surface] withEvent:nil],[dock hitTest:[window convertPoint:circlePoint toView:dock] withEvent:nil]);
     Assert(circleHit==circle,@"69 physical circle hit never routes native tab");
     scroll.contentOffset=CGPointMake(0,90);Assert(circle.hidden&&dock.bounds.size.width>56,@"69 up expands");
     scroll.contentOffset=CGPointMake(0,130);
@@ -149,7 +152,7 @@ static void ScrollTest(UIWindow *window,NSArray *tabs,void (*apply)(UIWindow *))
     // Exercise the production observer, never an order-dependent UIKit recognizer.
     UIGestureRecognizer *observer=nil;
     for(UIGestureRecognizer *g in circle.gestureRecognizers)if([NSStringFromClass(g.class) isEqual:@"RR69Observer"])observer=g;
-    NSLog(@"69 circle observers=%@ selected=%@",circle.gestureRecognizers,observer);
+    FixtureLog(@"69 circle observers=%@ selected=%@",circle.gestureRecognizers,observer);
     Assert(observer!=nil,@"69 circle passive touch observer exists");
     UITouch *a=[UITouch new],*b=[UITouch new];
     [observer touchesBegan:[NSSet setWithObject:a] withEvent:nil];[observer touchesBegan:[NSSet setWithObject:b] withEvent:nil];
@@ -164,7 +167,7 @@ static void ScrollTest(UIWindow *window,NSArray *tabs,void (*apply)(UIWindow *))
         [defaults setInteger:1 forKey:@"tt.reference69.scrollMode"];apply(window);scroll.contentOffset=CGPointMake(30,210);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.12*NSEC_PER_SEC)),dispatch_get_main_queue(),^{scroll.contentOffset=CGPointMake(30,250);});
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.23*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(fabs(dock.transform.a-.84)<.001,@"69 light restore coalesces to latest scroll event");});
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(CGAffineTransformIsIdentity(dock.transform),@"69 light restore after idle");[defaults removeObjectForKey:@"tt.reference69.scrollMode"];NSLog(@"PASS Reference69 scroll idle restore");fflush(stdout);exit(0);});return;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(CGAffineTransformIsIdentity(dock.transform),@"69 light restore after idle");[defaults removeObjectForKey:@"tt.reference69.scrollMode"];FixtureLog(@"PASS Reference69 scroll idle restore");fflush(stdout);exit(0);});return;
     }
     [(UIControl *)tabs[4] setSelected:NO];[defaults removeObjectForKey:@"tt.reference69.scrollMode"];apply(window);[scroll removeFromSuperview];
     Assert(CGAffineTransformIsIdentity(dock.transform)&&circle.hidden,@"69 restoring default clears all scroll effects");
@@ -259,13 +262,13 @@ static void ScrollTest(UIWindow *window,NSArray *tabs,void (*apply)(UIWindow *))
         apply(self.window);Shot(self.window,@"69-reference-restored-reapplied");
         // Artwork disappearing on reuse must restore a real music glyph.
         UIImageView *nativeArt=(id)music.subviews.firstObject;nativeArt.image=nil;apply(self.window);UIButton *musicProxy=(id)Find(Find(self.window,@"reference69.surface"),@"Music");Assert(musicProxy.currentImage!=nil,@"69 music fallback restored after artwork disappears");
-        NSLog(@"STAGE delayed Search remove native source");[search removeFromSuperview];apply(self.window);NSLog(@"STAGE delayed Search fallback dispatch");UIButton *searchProxy=(id)Find(Find(self.window,@"reference69.surface"),@"Search");[searchProxy sendActionsForControlEvents:UIControlEventTouchUpInside];
+        FixtureLog(@"STAGE delayed Search remove native source");[search removeFromSuperview];apply(self.window);FixtureLog(@"STAGE delayed Search fallback dispatch");UIButton *searchProxy=(id)Find(Find(self.window,@"reference69.surface"),@"Search");[searchProxy sendActionsForControlEvents:UIControlEventTouchUpInside];
         // Real disable changes the desired style before releasing the renderer.
         // A bare restore while style 1 remains enabled is intentionally reapplied
         // by the production lifecycle timer, unrelated to the Search callback.
-        NSLog(@"STAGE delayed Search disabling style");[NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"tt.interface.style"];
-        NSUInteger searchesBeforeDisable=[self.hits[@"search"] unsignedIntegerValue];restore(self.window);NSLog(@"STAGE delayed Search renderer restored, waiting for stale callback");
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.6*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(!Find(self.window,@"reference69.surface"),@"69 delayed Search cannot recreate restored overlay");Assert([self.hits[@"search"] unsignedIntegerValue]==searchesBeforeDisable,@"69 delayed Search cannot invoke native action after disable");NSLog(@"PASS Reference69 production layout, native routing, reuse and restoration");fflush(stdout);exit(0);});
+        FixtureLog(@"STAGE delayed Search disabling style");[NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"tt.interface.style"];
+        NSUInteger searchesBeforeDisable=[self.hits[@"search"] unsignedIntegerValue];restore(self.window);FixtureLog(@"STAGE delayed Search renderer restored, waiting for stale callback");
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.6*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Assert(!Find(self.window,@"reference69.surface"),@"69 delayed Search cannot recreate restored overlay");Assert([self.hits[@"search"] unsignedIntegerValue]==searchesBeforeDisable,@"69 delayed Search cannot invoke native action after disable");FixtureLog(@"PASS Reference69 production layout, native routing, reuse and restoration");fflush(stdout);exit(0);});
     });return YES;
 }
 @end
