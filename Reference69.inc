@@ -695,12 +695,13 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
         BOOL count=i==0||i==1||i==3||(i==2&&r[@"repost"]!=nil);
         RR69Bind(s,b,v,count);b.hidden=!s.feed||!v;b.accessibilityLabel=railLabels[i];
         b.iconSize=i==5?30*k:29*k;
-        RR69Place(b,CGRectMake(0,tops[i]*k,29*k,heights[i]*k));[b setNeedsLayout];
+        // 44pt touch target centred on the 29pt column, so the glass circle is never clipped.
+        RR69Place(b,CGRectMake(-7.5*k,tops[i]*k,44*k,heights[i]*k));[b setNeedsLayout];
     }
     BOOL liked=[r[@"like"] isKindOfClass:UIControl.class]&&[(UIControl *)r[@"like"] isSelected];
     [s.actions[0] setIconImage:RR69Symbol(liked?@"heart.fill":@"heart",25,UIImageSymbolWeightRegular)];
     s.actions[0].icon.tintColor=liked?[UIColor colorWithRed:1 green:.19 blue:.25 alpha:1]:UIColor.whiteColor;
-    s.music.image=RR69FirstImage(d[@"music"],0);RR69Place(s.music,CGRectMake(0,0,29*k,29*k));s.music.hidden=s.music.image==nil;
+    s.music.image=RR69FirstImage(d[@"music"],0);RR69Place(s.music,CGRectMake(7.5*k,0,29*k,29*k));s.music.hidden=s.music.image==nil;
     if(!s.music.image)[s.actions[5] setIconImage:RR69Symbol(@"music.note",20,UIImageSymbolWeightRegular)];else [s.actions[5] setIconImage:nil];
     // Header: + (Create), For You, Friends, Search. Physical left-to-right.
     CGFloat top=w.safeAreaInsets.top+6*k;
