@@ -21,3 +21,7 @@ for proof in ['default scrolling has NO effect','all modes survive independent r
     assert proof in fixture,proof
 assert 'scheduledTimer' not in s and 'scheduledTimer' not in settings
 print('PASS 69 three-mode strict default-none config, independent picker, event-driven feed direction, selected circle, legacy .84 and native fixtures')
+
+# Interrupted light-mode animations must not disable the newly shown circle.
+assert s.count('UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState') == 2
+assert 'Assert(circleHit==circle,' in fixture

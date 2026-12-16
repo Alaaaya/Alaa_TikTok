@@ -178,11 +178,12 @@ static void RR69Scroll(UIScrollView *scroll,CGPoint previous){
     if(mode==RR69ScrollNone){RR69DockLayout(s);return;}
     if(mode==RR69ScrollCircle){s.minimized=dy>0;RR69DockLayout(s);return;}
     s.collapsed=YES;NSUInteger generation=++s.scrollGeneration;
-    [UIView animateWithDuration:.16 animations:^{RR69DockLayout(s);}];
+    // Keep the expansion control hittable during an interrupted light-mode animation.
+    [UIView animateWithDuration:.16 delay:0 options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState animations:^{RR69DockLayout(s);} completion:nil];
     __weak RR69State *weak=s;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.2*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         RR69State *state=weak;if(!state||state.scrollGeneration!=generation)return;state.collapsed=NO;
-        if(!state.tracking)[UIView animateWithDuration:.2 animations:^{RR69DockLayout(state);}];
+        if(!state.tracking)[UIView animateWithDuration:.2 delay:0 options:UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState animations:^{RR69DockLayout(state);} completion:nil];
     });
 }
 static void RR69Hide(RR69State *s,UIView *v){if(!v)return;if(![s.hidden objectForKey:v])[s.hidden setObject:@(v.alpha) forKey:v];v.alpha=0;}
