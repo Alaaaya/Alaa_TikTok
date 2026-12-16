@@ -1062,7 +1062,7 @@ static void AG66Fixture(UIWindow *window) {
     [scope removeFromSuperview];
     [bar removeFromSuperview];
     for(NSString *key in keys){if(old[key]==NSNull.null)[D() removeObjectForKey:key];else[D() setObject:old[key] forKey:key];}
-    NSLog(@"PASS 66 real UIKit glass reuse, 5 original native controls, hit-testing and reversible geometry");
+    fprintf(stderr,"PASS 66 real UIKit glass reuse, 5 original native controls, hit-testing and reversible geometry\n");fflush(stderr);
 }
 @implementation PreviewApp
 - (void)applicationDidBecomeActive:(UIApplication *)app{NSLog(@"61 application did become active state=%ld",(long)app.applicationState);}
@@ -1089,13 +1089,13 @@ static void AG66Fixture(UIWindow *window) {
         [hub layoutFloatingInWindow:self.window];
         Check(CGRectGetMinX(arrow.frame)>=0&&CGRectGetMaxY(arrow.frame)<self.window.bounds.size.height-self.window.safeAreaInsets.bottom-60,@"66 same-size refresh repairs owned download arrow below native capsule");
         NSInteger taps=hub.tapCount;[arrow sendActionsForControlEvents:UIControlEventTouchDown];[arrow sendActionsForControlEvents:UIControlEventTouchUpInside];Check(hub.tapCount==taps+1,@"66 repaired arrow retains original download action");
-        NSLog(@"PASS 66 owned arrow same-size repair and unchanged native action");
+        fprintf(stderr,"PASS 66 owned arrow same-size repair and unchanged native action\n");fflush(stderr);
         ShotView(self.window,@"66-targeted-fixture");
-        NSLog(@"PASS UIKit glass/caption/arrow targeted smoke");exit(0);
+        fprintf(stderr,"PASS UIKit glass/caption/arrow targeted smoke\n");fflush(stderr);exit(0);
     }
     if([NSProcessInfo.processInfo.arguments containsObject:@"--roam-only"]){
         #include "mascot_roam_smoke.inc"
-        NSLog(@"PASS UIKit roaming targeted smoke");exit(0);
+        fprintf(stderr,"PASS UIKit roaming targeted smoke\n");fflush(stderr);exit(0);
     }
     // Prime real AVPlayers before entering the long main-queue fixture block.
     // AVFoundation's main-queue readiness callbacks cannot drain reentrantly
@@ -1175,7 +1175,7 @@ static void AG66Fixture(UIWindow *window) {
         UIWindow *lateWindow=[[UIWindow alloc] initWithWindowScene:self.window.windowScene];
         lateWindow.hidden=YES;
         Check([TT50DiagnosticWindows() containsObject:lateWindow],@"50 capture includes newly created hidden windows");
-        NSLog(@"PASS 50 exact top classes, lifecycle reapply, reuse, original-state restore and fresh all-window capture");
+        fprintf(stderr,"PASS 50 exact top classes, lifecycle reapply, reuse, original-state restore and fresh all-window capture\n");fflush(stderr);
         // Existing 58-61 fixtures explicitly inspect instantaneous settlement.
         // Exercise the new NONE option rather than weakening their assertions.
         JK62SetStyle(4);
@@ -1311,7 +1311,7 @@ static void AG66Fixture(UIWindow *window) {
             // UIKit presentation requires returning to the main dispatch queue;
             // nested NSRunLoop pumping inside the long fixture block cannot do it.
             if(!nativeOnly){
-                NSLog(@"PASS UIKit synthetic grid/category/back/layout/art persistence smoke");
+                fprintf(stderr,"PASS UIKit synthetic grid/category/back/layout/art persistence smoke\n");fflush(stderr);
                 fflush(stdout);exit(0);
             }
             JK61PresentationState(vc,@"before barPicker");
@@ -1327,7 +1327,7 @@ static void AG66Fixture(UIWindow *window) {
                 ShotView(self.window,@"61-native-color-picker");
                 [vc dismissViewControllerAnimated:NO completion:^{
                 [vc barReset:nil];
-                NSLog(@"PASS 61 real public color picker presentation and live delegate");
+                fprintf(stderr,"PASS 61 real public color picker presentation and live delegate\n");fflush(stderr);
             [vc showCategory:4 animated:NO];[vc.view layoutIfNeeded];
             UIButton *motion=(id)[vc.stack viewWithTag:628];
             Check(motion&&motion.semanticContentAttribute==UISemanticContentAttributeForceLeftToRight,@"62 motion row is visible, Arabic and physically LTR");
@@ -1339,7 +1339,7 @@ static void AG66Fixture(UIWindow *window) {
                 for(NSUInteger i=0;i<5;i++)Check([choices.actions[i].title containsString:JK62Names()[i]],@"62 motion native action labels match persisted choices");
                 ShotView(self.window,@"62-motion-picker");
                 [vc dismissViewControllerAnimated:NO completion:^{
-                NSLog(@"PASS 62 real Arabic LTR native motion picker");
+                fprintf(stderr,"PASS 62 real Arabic LTR native motion picker\n");fflush(stderr);
             [vc showCategory:-1 animated:NO];[vc.view layoutIfNeeded];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.25*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
             UIButton *arm64=(id)vc.stack.arrangedSubviews[1];
@@ -1356,9 +1356,9 @@ static void AG66Fixture(UIWindow *window) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
                 Check([vc.presentedViewController isKindOfClass:UIActivityViewController.class],@"49 row opens native share sheet");
                 ShotView(self.window,@"49-share-sheet");
-                NSLog(@"PASS 49 local file and native share presentation");
-                NSLog(@"PASS UIKit real native presentations smoke");
-                NSLog(@"PASS UIKit grid/category/back/layout/art persistence smoke");
+                fprintf(stderr,"PASS 49 local file and native share presentation\n");fflush(stderr);
+                fprintf(stderr,"PASS UIKit real native presentations smoke\n");fflush(stderr);
+                fprintf(stderr,"PASS UIKit grid/category/back/layout/art persistence smoke\n");fflush(stderr);
                 fflush(stdout);exit(0);
             });
             });

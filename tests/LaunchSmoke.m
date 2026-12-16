@@ -42,7 +42,7 @@
     }
     fprintf(stderr,"STAGE repeated UIKit lifecycle completed\n");fflush(stderr);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{
-        NSLog(@"PASS production dylib dlopen, native hooks, startup and repeated UIKit lifecycle");
+        fprintf(stderr,"PASS production dylib dlopen, native hooks, startup and repeated UIKit lifecycle\n");fflush(stderr);
         exit(0);
     });
     return YES;
