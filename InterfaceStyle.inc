@@ -8,7 +8,13 @@ static NSMutableDictionary *JKReasons;
 static void JKResult(BOOL styled,NSString *reason){if(styled)JKStyled++;else JKSkipped++;if(JKReasons.count<16 || JKReasons[reason])JKReasons[reason]=@([JKReasons[reason] unsignedIntegerValue]+1);}
 static const void *kJKItemKey=&kJKItemKey,*kJKOrigAlphaKey=&kJKOrigAlphaKey;
 typedef NS_ENUM(NSInteger,JKKind){JKKindNone=0,JKKindLike,JKKindComment,JKKindSave,JKKindShare};
-static NSInteger JKStyle(void){return [[NSUserDefaults standardUserDefaults] integerForKey:JKStyleKey];}
+static NSInteger JKStyle(void){
+    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    if(![defaults boolForKey:@"tt.reference69.migrated"] && [[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleExecutable"] isEqual:@"TikTok"]){
+        [defaults setInteger:1 forKey:JKStyleKey];[defaults setBool:YES forKey:@"tt.reference69.migrated"];
+    }
+    return [defaults integerForKey:JKStyleKey];
+}
 // 0 TikTok, 1 Instagram Reels are shipped. 2 Facebook (53) and 3 Joker futuristic are not available yet.
 static BOOL JKStyleAvailable(NSInteger style){return style==0 || style==1 || style==3;}
 // Release gate: Instagram rail ships in 53 (picker offers TikTok + Instagram; Facebook 54, Joker style after mockup approval).
@@ -543,6 +549,7 @@ static void JKCaptionApply(UIView *v,BOOL on){
 }
 #include "Style59.inc"
 #include "AppleGlass66.inc"
+#include "Reference69.inc"
 
 static void JKInstaPass(UIView *v,BOOL on,NSUInteger depth){
     if(JK61ActualBar(v))JK61BarRestore(v);
@@ -635,10 +642,12 @@ static void JKInstaPass(UIView *v,BOOL on,NSUInteger depth){
 static void JKInstaApplyAll(void){
     BOOL on=JKStyleOn();static NSString *last;
     JKHits=[NSMutableDictionary new];JKGeo=[NSMutableString new];JKReasons=[NSMutableDictionary new];JKStyled=JKSkipped=0;JKNodes=0;JKDeep=0;NSArray *ws=TT48Windows();
+    for(UIWindow *w in ws)RR69Release(objc_getAssociatedObject(w,RR69Key));
     // Release motion ownership BEFORE native paint/geometry restoration.
     // Otherwise a late per-window cancel can overwrite restored native alpha.
     if(!on||!JKAlaa()){JK62Finish();JK60Restore();}
     for(UIWindow *w in ws){JKInstaPass(w,on,0);JK59Window(w,on&&JKAlaa());if(on&&JKAlaa())JK60Tree(w);}
+    for(UIWindow *w in ws){if(JKStyle()==1 && TTGEnabled())TTReference69Apply(w);else TTReference69Restore(w);}
     NSArray *keys=[JKHits.allKeys sortedArrayUsingSelector:@selector(compare:)];NSMutableString *m=[NSMutableString new];
     for(NSString *k in keys)[m appendFormat:@" %@=%@",k,JKHits[k]];
     NSString *sum=[NSString stringWithFormat:@"apply style=%ld on=%d windows=%lu nodes=%lu deepest=%lu capped=%d styled=%lu skipped=%lu reasons=%@ geo:%@ hits:%@",(long)JKStyle(),on,(unsigned long)ws.count,(unsigned long)JKNodes,(unsigned long)JKDeep,JKNodes>=8000,(unsigned long)JKStyled,(unsigned long)JKSkipped,JKReasons,JKGeo,m];
@@ -666,7 +675,7 @@ static void JKStyleApplyAll(void) {
         return;
     }
     [[NSUserDefaults standardUserDefaults] setInteger:s.selectedSegmentIndex forKey:JKStyleKey];JKLog([NSString stringWithFormat:@"picker selected=%ld stored=%ld",(long)s.selectedSegmentIndex,(long)JKStyle()]);
-    self.note.text=s.selectedSegmentIndex==3?@"نمط Alaa (فيض): أزرار الإعجاب والحفظ بألوان فيض، وشريط سفلي زجاجي. باقي الواجهة أصلية.":s.selectedSegmentIndex==1?@"نمط Instagram: أيقونات الإعجاب والتعليق والمشاركة والحفظ فقط. باقي الواجهة أصلية.":@"واجهة TikTok الأصلية.";
+    self.note.text=s.selectedSegmentIndex==3?@"نمط Alaa (فيض): أزرار الإعجاب والحفظ بألوان فيض، وشريط سفلي زجاجي. باقي الواجهة أصلية.":s.selectedSegmentIndex==1?@"نمط Instagram: شريط عائم، ريلز، بحث ووارد، وأزرار المشاركة. الحفظ ضمن قائمة المزيد.":@"واجهة TikTok الأصلية.";
     JKStyleApplyAll();
 }
 @end
@@ -685,7 +694,7 @@ static void JKAddStylePicker(UIStackView *stack) {
     seg.layer.cornerRadius=12;seg.clipsToBounds=YES;
     JKStylePicker *picker=[JKStylePicker new];
     UILabel *note=[UILabel new];note.numberOfLines=0;note.font=[UIFont systemFontOfSize:12];note.textColor=[UIColor colorWithWhite:1 alpha:.74];
-    note.textAlignment=NSTextAlignmentLeft;note.text=@"Instagram يغيّر أزرار الإعجاب والتعليق والمشاركة والحفظ فقط. Facebook وJoker غير متوفرين بعد.";
+    note.textAlignment=NSTextAlignmentLeft;note.text=@"Instagram يضيف شريطاً عائماً وأزرار Reels. الحفظ ضمن قائمة المزيد، والإنشاء والأصدقاء في الأعلى.";
     picker.note=note;objc_setAssociatedObject(seg,"jk.picker",picker,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [seg addTarget:picker action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
     [stack addArrangedSubview:seg];[stack addArrangedSubview:note];

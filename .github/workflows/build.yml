@@ -60,6 +60,8 @@ jobs:
           path: out/
       - name: Production dylib launch and native hook smoke
         run: bash tests/launch_smoke.sh
+      - name: Reference69 native routing and reference screenshots
+        run: bash tests/reference69_smoke.sh
       - name: Media pipeline smoke tests
         run: |
           clang -fobjc-arc -Wno-deprecated-declarations -framework Foundation -framework AVFoundation -framework CoreVideo -framework CoreMedia tests/media_smoke.m -o /tmp/alaa-media-test
