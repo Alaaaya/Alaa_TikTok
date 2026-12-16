@@ -79,7 +79,7 @@ static UIVisualEffect *RR69GlassEffect(BOOL interactive,BOOL clear){
     if(@available(iOS 26.0,*)){
         UIGlassEffect *glass=[UIGlassEffect effectWithStyle:clear?UIGlassEffectStyleClear:UIGlassEffectStyleRegular];
         glass.interactive=interactive;
-        if(!clear)glass.tintColor=[UIColor colorWithRed:24/255.0 green:28/255.0 blue:31/255.0 alpha:.35];
+        if(!clear)glass.tintColor=[UIColor colorWithRed:24/255.0 green:28/255.0 blue:31/255.0 alpha:.62];
         return glass;
     }
 #else
@@ -87,7 +87,7 @@ static UIVisualEffect *RR69GlassEffect(BOOL interactive,BOOL clear){
     if(cls&&[cls respondsToSelector:@selector(effectWithStyle:)]){
         id glass=((id(*)(id,SEL,NSInteger))objc_msgSend)(cls,@selector(effectWithStyle:),clear?1:0);
         if([glass respondsToSelector:@selector(setInteractive:)])((void(*)(id,SEL,BOOL))objc_msgSend)(glass,@selector(setInteractive:),interactive);
-        if(!clear&&[glass respondsToSelector:@selector(setTintColor:)])((void(*)(id,SEL,id))objc_msgSend)(glass,@selector(setTintColor:),[UIColor colorWithRed:24/255.0 green:28/255.0 blue:31/255.0 alpha:.35]);
+        if(!clear&&[glass respondsToSelector:@selector(setTintColor:)])((void(*)(id,SEL,id))objc_msgSend)(glass,@selector(setTintColor:),[UIColor colorWithRed:24/255.0 green:28/255.0 blue:31/255.0 alpha:.62]);
         if(glass)return glass;
     }
 #endif
@@ -175,7 +175,7 @@ RR69_PHYSICAL_LTR
     if(self.rail){
         RR69Place(self.icon,CGRectMake((b.width-s)/2,0,s,s));
         RR69Place(self.countLabel,CGRectMake((b.width-64)/2,s+4,64,16));
-        if(self.glass)RR69Place(self.glass,CGRectMake((b.width-(s+14))/2,-7,s+14,s+14));
+        if(self.glass)RR69Place(self.glass,CGRectMake((b.width-(s+12))/2,-6,s+12,s+12));
     } else {
         RR69Place(self.icon,CGRectMake((b.width-s)/2,(b.height-s)/2,s,s));
         RR69Place(self.countLabel,CGRectZero);
@@ -197,7 +197,7 @@ RR69_PHYSICAL_LTR
 @property(nonatomic,strong) NSMutableArray<RR69Button *> *tabs,*actions,*top;
 @property(nonatomic,strong) RR69ImageView *music;
 @property(nonatomic,strong) NSMapTable<UIView *,id> *masks;
-@property(nonatomic,strong) NSMapTable<UIView *,NSDictionary *> *moves;
+@property(nonatomic,strong) NSMapTable<UIView *,NSDictionary *> *moves,*narrowed;
 @property(nonatomic,strong) NSMapTable<UIView *,UIGestureRecognizer *> *observers;
 @property(nonatomic) CGRect fullDock,swallowBar,swallowRail;
 @property(nonatomic) NSUInteger activeTab,tracking,scrollGeneration;
@@ -308,6 +308,8 @@ static void RR69Mask(RR69State *s,UIView *v){
 static void RR69Release(RR69State *s){
     for(UIView *v in s.moves.keyEnumerator.allObjects){NSDictionary *r=[s.moves objectForKey:v];v.transform=[r[@"tx"] CGAffineTransformValue];}
     [s.moves removeAllObjects];
+    for(UIView *v in s.narrowed.keyEnumerator.allObjects){NSDictionary *r=[s.narrowed objectForKey:v];v.bounds=[r[@"bounds"] CGRectValue];v.center=[r[@"center"] CGPointValue];}
+    [s.narrowed removeAllObjects];
     for(UIView *v in s.masks.keyEnumerator.allObjects){id m=[s.masks objectForKey:v];if([v.layer.mask.name isEqualToString:@"rr69.mask"])v.layer.mask=m==NSNull.null?nil:m;}
     [s.masks removeAllObjects];
 }
@@ -529,7 +531,7 @@ __attribute__((visibility("default"))) void TTReference69Restore(UIWindow *w){
 }
 static RR69State *RR69Create(UIWindow *w){
     RR69State *s=[RR69State new];
-    s.masks=[NSMapTable weakToStrongObjectsMapTable];s.moves=[NSMapTable weakToStrongObjectsMapTable];s.observers=[NSMapTable weakToStrongObjectsMapTable];
+    s.masks=[NSMapTable weakToStrongObjectsMapTable];s.moves=[NSMapTable weakToStrongObjectsMapTable];s.narrowed=[NSMapTable weakToStrongObjectsMapTable];s.observers=[NSMapTable weakToStrongObjectsMapTable];
     s.surface=[RR69Surface new];s.surface.owner=s;s.surface.accessibilityIdentifier=@"reelsv2.surface";
     s.gradient=[RR69GradientView new];s.gradient.userInteractionEnabled=NO;s.gradient.alpha=.25;
     ((CAGradientLayer *)s.gradient.layer).colors=@[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,(id)UIColor.blackColor.CGColor];
@@ -541,7 +543,7 @@ static RR69State *RR69Create(UIWindow *w){
     UIView *content=s.glass.contentView;
     s.selection=[RR69View new];s.selection.userInteractionEnabled=NO;[content addSubview:s.selection];
     s.tabs=[NSMutableArray new];NSArray *ids=@[@"home",@"friends",@"create",@"inbox",@"profile"];
-    for(NSUInteger i=0;i<5;i++)[s.tabs addObject:RR69Make(s,content,ids[i],RR69Symbol(RR69TabSymbols(NO)[i],22,UIImageSymbolWeightRegular),26,NO)];
+    for(NSUInteger i=0;i<5;i++)[s.tabs addObject:RR69Make(s,content,ids[i],RR69Symbol(RR69TabSymbols(NO)[i],24,UIImageSymbolWeightRegular),27,NO)];
     s.circleButton=RR69Make(s,content,@"expand",nil,26,NO);
     __weak RR69State *weak=s;s.circleButton.fallback=^{RR69State *st=weak;st.collapsed=NO;RR69Layout(st,YES);};
     s.actions=[NSMutableArray new];
@@ -551,7 +553,7 @@ static RR69State *RR69Create(UIWindow *w){
     s.music=[RR69ImageView new];s.music.contentMode=UIViewContentModeScaleAspectFill;s.music.clipsToBounds=YES;s.music.layer.cornerRadius=6;s.music.layer.borderWidth=1.5;s.music.layer.borderColor=UIColor.whiteColor.CGColor;s.music.userInteractionEnabled=NO;[s.actions[5] addSubview:s.music];
     s.top=[NSMutableArray new];
     [s.top addObject:RR69Make(s,s.surface,@"header.create",RR69Symbol(@"plus",24,UIImageSymbolWeightRegular),26,NO)];
-    [s.top addObject:RR69HeaderLabel(s,@"header.foryou",[RR69Text(@"For You",@"لك") stringByAppendingString:@" ⌄"],YES)];
+    [s.top addObject:RR69HeaderLabel(s,@"header.foryou",[@"\u200E" stringByAppendingString:[RR69Text(@"For You",@"لك") stringByAppendingString:@" \u200E⌄"]],YES)];
     [s.top addObject:RR69HeaderLabel(s,@"header.friends",RR69Text(@"Friends",@"الأصدقاء"),NO)];
     [s.top addObject:RR69Make(s,s.surface,@"header.search",RR69Symbol(@"magnifyingglass",22,UIImageSymbolWeightRegular),26,NO)];
     RR69ForceLTR(s.surface,0);
@@ -569,7 +571,7 @@ static void RR69ApplyBackground(RR69State *s){
     for(RR69Button *b in s.actions){
         BOOL wantGlass=glass&&RR69HasLiquidGlass()&&b!=s.actions[5];
         if(wantGlass&&!b.glass){b.glass=[[RR69EffectView alloc] initWithEffect:RR69GlassEffect(YES,YES)];b.glass.userInteractionEnabled=NO;b.glass.clipsToBounds=YES;[b insertSubview:b.glass atIndex:0];}
-        if(b.glass){b.glass.hidden=!wantGlass;b.glass.layer.cornerRadius=(b.iconSize+14)/2;}
+        if(b.glass){b.glass.hidden=!wantGlass;b.glass.layer.cornerRadius=(b.iconSize+12)/2;}
         [b setNeedsLayout];
     }
 }
@@ -585,6 +587,31 @@ static void RR69Diagnose(UIWindow *w,RR69State *s,NSString *method,NSString *evi
         [q addObjectsFromArray:v.subviews];}
     NSString *line=[NSString stringWithFormat:@"reelsv2 map=%@ active=%lu feed=%d glass=%d mode=%ld bg=%ld narrowVideo=%@ ids=%@",method,(unsigned long)s.activeTab,s.feed,RR69HasLiquidGlass(),(long)s.scrollMode,(long)s.background,narrow.length?narrow:@"none",evidence];
     if(![line isEqualToString:last]){last=line;JKLog(line);}
+}
+// Arabic captions are right-aligned and reach the screen edge (TikTok's own rail sits on
+// the left in RTL). Keep them physically left of our right rail. Restored on release.
+static void RR69ClearCaption(RR69State *s,UIView *rail,UIView *host,CGRect railRect){
+    if(!rail||CGRectIsEmpty(railRect))return;
+    CGFloat W=host.bounds.size.width,H=host.bounds.size.height,limit=CGRectGetMinX(railRect)-8*RR69K(s);
+    UIView *cell=rail.superview;
+    while(cell&&!(cell.bounds.size.width>=W*.95&&cell.bounds.size.height>=H*.6))cell=cell.superview;
+    if(!cell)return;
+    NSArray *names=@[@"AWEPlayInteractionAuthorView",@"AWEPlayInteractionDescriptionLabel",@"AWEPlayInteractionDescriptionScrollView",@"AWEFeedAnchorContainerView"];
+    NSMutableArray *q=[NSMutableArray arrayWithObject:cell];
+    for(NSUInteger i=0;i<q.count&&i<3000;i++){UIView *v=q[i];
+        if(v==rail||[v isKindOfClass:RR69Surface.class])continue;
+        if([names containsObject:NSStringFromClass(v.class)]&&RR69Visible(v)){
+            CGRect r=[v convertRect:v.bounds toView:host];
+            if(CGRectGetMaxX(r)>limit&&CGRectGetMinX(r)<limit-60&&CGRectGetMaxY(r)>CGRectGetMinY(railRect)&&CGRectGetMinY(r)<CGRectGetMaxY(railRect)+40){
+                if(![s.narrowed objectForKey:v])[s.narrowed setObject:@{@"bounds":[NSValue valueWithCGRect:v.bounds],@"center":[NSValue valueWithCGPoint:v.center]} forKey:v];
+                CGFloat w=limit-CGRectGetMinX(r),scale=v.bounds.size.width/MAX(1,r.size.width);
+                CGRect b=v.bounds;b.size.width=w*scale;
+                CGPoint c=[host convertPoint:CGPointMake(CGRectGetMinX(r)+w*v.layer.anchorPoint.x,CGRectGetMinY(r)+r.size.height*v.layer.anchorPoint.y) toView:v.superview];
+                v.bounds=b;v.center=c;
+                continue;
+            }
+        }
+        [q addObjectsFromArray:v.subviews];}
 }
 // Full-screen video behind the floating bar: extend only the settled cell's full-width
 // player chain down to the window bottom. Nothing narrow, nothing unclipped.
@@ -627,7 +654,7 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     s.fullDock=CGRectMake(22*k,H-82*k,W-44*k,60*k);
     RR69Place(s.gradient,CGRectMake(0,H-111*k,W,111*k));s.gradient.hidden=!s.feed;
     CGFloat railTop=H-(932-445)*k;
-    RR69Place(s.rail,CGRectMake(385*k,railTop,29*k,375*k));s.rail.hidden=!s.feed;
+    CGRect railRect=CGRectMake(385*k,railTop,29*k,375*k);RR69Place(s.rail,railRect);s.rail.hidden=!s.feed;
     CGRect nativeBarRect=[bar convertRect:bar.bounds toView:host];
     s.swallowBar=CGRectUnion(nativeBarRect,CGRectMake(0,H-(82+8)*k,W,(82+8)*k));
     s.swallowRail=rail?CGRectInset([rail convertRect:rail.bounds toView:host],-6,-6):CGRectZero;
@@ -640,11 +667,11 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     NSArray *titles=RR69TabTitles();
     for(NSUInteger i=0;i<5;i++){
         RR69Button *t=s.tabs[i];id n=natives[i];
-        [t setIconImage:RR69Symbol(RR69TabSymbols(i==active)[i],22,i==active?UIImageSymbolWeightSemibold:UIImageSymbolWeightRegular)];
+        [t setIconImage:RR69Symbol(RR69TabSymbols(i==active)[i],24,i==active?UIImageSymbolWeightSemibold:UIImageSymbolWeightRegular)];t.iconSize=27*k;
         t.accessibilityLabel=titles[i];t.accessibilityTraits=UIAccessibilityTraitButton|(i==active?UIAccessibilityTraitSelected:0);
         RR69Bind(s,t,n==NSNull.null?nil:n,NO);
     }
-    [s.circleButton setIconImage:RR69Symbol(RR69TabSymbols(YES)[active],22,UIImageSymbolWeightSemibold)];s.circleButton.accessibilityLabel=titles[active];
+    [s.circleButton setIconImage:RR69Symbol(RR69TabSymbols(YES)[active],24,UIImageSymbolWeightSemibold)];s.circleButton.iconSize=27*k;s.circleButton.accessibilityLabel=titles[active];
     s.tabs[RR69TabInbox].dot.hidden=!RR69Badge(natives[RR69TabInbox]==NSNull.null?nil:natives[RR69TabInbox],0);
     s.tabs[RR69TabProfile].dot.hidden=!RR69Badge(natives[RR69TabProfile]==NSNull.null?nil:natives[RR69TabProfile],0);
     // Double tap Home: back to the top, plus TikTok's own Home re-tap refresh (the second
@@ -693,6 +720,6 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
         if(b.portal&&b.native&&!b.hidden)RR69Move(s,b.native,[b convertRect:b.bounds toView:s.surface],s.surface);
     RR69Layout(s,NO);
     RR69ForceLTR(s.surface,0);
-    if(s.feed)RR69Fill(w,CGRectGetMinY(nativeBarRect));
+    if(s.feed){RR69Fill(w,CGRectGetMinY(nativeBarRect));RR69ClearCaption(s,rail,host,railRect);}
     RR69Diagnose(w,s,method,evidence);
 }

@@ -83,7 +83,7 @@ static UIView *BuildCell(CGFloat W,CGFloat H,NSUInteger index){
     TTPlayerView *player=[[TTPlayerView alloc] initWithFrame:CGRectMake(0,0,W,H-83)];
     UIImageView *frame=[[UIImageView alloc] initWithImage:Bundled(@"reelsv2-frame.jpg")];frame.contentMode=UIViewContentModeScaleAspectFill;frame.clipsToBounds=YES;
     frame.frame=CGRectMake(0,0,W,H);frame.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;player.clipsToBounds=YES;[player addSubview:frame];[cell addSubview:player];
-    if(index!=1){UIView *tint=[[UIView alloc] initWithFrame:player.bounds];tint.backgroundColor=[UIColor colorWithHue:index*.3 saturation:.6 brightness:.3 alpha:.55];[player addSubview:tint];}
+    if(index!=0){UIView *tint=[[UIView alloc] initWithFrame:player.bounds];tint.backgroundColor=[UIColor colorWithHue:index*.3 saturation:.6 brightness:.3 alpha:.55];[player addSubview:tint];}
     // Native right rail with avatar, like, comment, save, share and music disc.
     TTKFeedRightInteractionStackView *rail=[[TTKFeedRightInteractionStackView alloc] initWithFrame:CGRectMake(W-64,H-83-470,60,450)];
     [cell addSubview:rail];
@@ -102,9 +102,9 @@ static UIView *BuildCell(CGFloat W,CGFloat H,NSUInteger index){
     music.backgroundColor=[UIColor colorWithWhite:.12 alpha:1];music.layer.cornerRadius=23;[music addSubview:disc];[cell addSubview:music];
     // Author and caption (native, untouched by the tweak).
     AWEPlayInteractionAuthorView *author=[[AWEPlayInteractionAuthorView alloc] initWithFrame:CGRectMake(12,H-83-92,300,72)];
-    UILabel *name=Label(gRTL?@"سارة.سفر":@"sara.travels",17,UIFontWeightBold);name.textAlignment=gRTL?NSTextAlignmentRight:NSTextAlignmentLeft;name.frame=CGRectMake(0,0,300,22);[author addSubview:name];
-    UILabel *cap=Label(gRTL?@"أحلى نزهة بالمدينة القديمة ☀️ #سفر":@"Golden hour in the old town ☀️ #travel",15,UIFontWeightRegular);cap.textAlignment=name.textAlignment;cap.frame=CGRectMake(0,26,300,20);[author addSubview:cap];
-    UILabel *song=Label(gRTL?@"♫ الصوت الأصلي":@"♫ original sound",13,UIFontWeightMedium);song.textAlignment=name.textAlignment;song.frame=CGRectMake(0,50,300,18);[author addSubview:song];
+    UILabel *name=Label(gRTL?@"سارة.سفر":@"sara.travels",17,UIFontWeightBold);name.textAlignment=gRTL?NSTextAlignmentRight:NSTextAlignmentLeft;name.frame=CGRectMake(0,0,300,22);name.autoresizingMask=UIViewAutoresizingFlexibleWidth;[author addSubview:name];
+    UILabel *cap=Label(gRTL?@"أحلى نزهة بالمدينة القديمة ☀️ #سفر":@"Golden hour in the old town ☀️ #travel",15,UIFontWeightRegular);cap.textAlignment=name.textAlignment;cap.frame=CGRectMake(0,26,300,20);cap.autoresizingMask=UIViewAutoresizingFlexibleWidth;[author addSubview:cap];
+    UILabel *song=Label(gRTL?@"♫ الصوت الأصلي":@"♫ original sound",13,UIFontWeightMedium);song.textAlignment=name.textAlignment;song.frame=CGRectMake(0,50,300,18);song.autoresizingMask=UIViewAutoresizingFlexibleWidth;[author addSubview:song];
     [cell addSubview:author];
     return cell;
 }
@@ -191,6 +191,8 @@ static void RunTests(UIWindow *w){
     Check(rails,[L stringByAppendingString:@" every native rail and music disc hidden (all cells)"]);
     Check([gFake.layer.mask.name isEqualToString:@"rr69.mask"],[L stringByAppendingString:@" TTKFakeTabBar hidden"]);
     UIView *player=nil;for(UIView *v in gFeedCells[0].subviews)if([v isKindOfClass:TTPlayerView.class])player=v;
+    UIView *author=nil;for(UIView *v in gFeedCells[0].subviews)if([NSStringFromClass(v.class) isEqualToString:@"AWEPlayInteractionAuthorView"])author=v;
+    Check(CGRectGetMaxX(WR(author))<=CGRectGetMinX(WR(Find(root,@"reelsv2.rail")))+1,[NSString stringWithFormat:@"%@ caption kept left of the rail (caption maxX=%.0f, rail minX=%.0f)",L,CGRectGetMaxX(WR(author)),CGRectGetMinX(WR(Find(root,@"reelsv2.rail")))]);
     Check(fabs(CGRectGetMaxY(WR(player))-H)<1&&CGRectGetWidth(WR(player))>=W-1,[NSString stringWithFormat:@"%@ feed video fills the screen behind the bar (player %.0f..%.0f)",L,CGRectGetMinY(WR(player)),CGRectGetMaxY(WR(player))]);
     // Scroll modes.
     UIView *dockV=Find(root,@"reelsv2.dock"),*railV=Find(root,@"reelsv2.rail"),*circle=Find(root,@"reelsv2.expand");
@@ -253,7 +255,7 @@ static void RunState(UIWindow *w){
     if([gState hasPrefix:@"scroll"]){
         // Keep a continuous downward drag going so the scrolling state is on screen.
         gFeed.fakeDragging=YES;__block NSUInteger n=0;
-        [NSTimer scheduledTimerWithTimeInterval:1/30.0 repeats:YES block:^(NSTimer *t){CGPoint o=gFeed.contentOffset;o.y+=.8;if(n++<600)gFeed.contentOffset=o;}];
+        [NSTimer scheduledTimerWithTimeInterval:.1 repeats:YES block:^(NSTimer *t){CGPoint o=gFeed.contentOffset;o.y+=.6;if(n++<120)gFeed.contentOffset=o;}];
         Spin(1.2);
     }
     Shot(w,name);Ready(name);Spin(6);exit(0);
@@ -279,7 +281,9 @@ static void RunState(UIWindow *w){
     void *h=dlopen(dylib.UTF8String,RTLD_NOW);if(!h){Log(@"FAIL dlopen %s",dlerror());exit(2);}
     gApply=dlsym(h,"TTReference69Apply");Log(@"dylib %@ apply=%p",dylib.lastPathComponent,gApply);
     UIWindow *w=self.window;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.8*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+    // An NSTimer (run-loop source), not dispatch_after: the tweak's own dispatch_after
+    // stop-detection must be able to run while the test spins the run loop.
+    [NSTimer scheduledTimerWithTimeInterval:.8 repeats:NO block:^(NSTimer *timer){
         // Rebuild after dlopen so every hook sees the native views appear.
         w.rootViewController=BuildTikTok(w);Spin(.3);
         if(test){RunTests(w);
@@ -288,7 +292,7 @@ static void RunState(UIWindow *w){
             Check(ok,[NSString stringWithFormat:@"%@ unknown tab labels still map by TTKFakeTabBar titles",gRTL?@"AR":@"EN"]);
             Log(@"RESULT %@ fails=%d",gRTL?@"AR":@"EN",gFails);exit(gFails?1:0);}
         RunState(w);
-    });
+    }];
     return YES;
 }
 @end
