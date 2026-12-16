@@ -15,7 +15,7 @@ static void JKInstaEnsureTimer(void);
         self.toggle=[UISwitch new];self.toggle.accessibilityLabel=@"Instagram-style bar and rail";self.toggle.accessibilityIdentifier=@"reference69.enabled";
         [self.toggle addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];[self addSubview:self.toggle];
         self.titleLabel=[UILabel new];self.titleLabel.text=@"Instagram-style bar and rail";self.titleLabel.textColor=UIColor.labelColor;self.titleLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];self.titleLabel.numberOfLines=2;[self addSubview:self.titleLabel];
-        self.noteLabel=[UILabel new];self.noteLabel.text=@"Changes apply when you return to the feed. TikDog stays enabled.";self.noteLabel.textColor=UIColor.secondaryLabelColor;self.noteLabel.font=[UIFont systemFontOfSize:12];self.noteLabel.numberOfLines=2;[self addSubview:self.noteLabel];
+        self.noteLabel=[UILabel new];self.noteLabel.text=@"Changes apply when you return to the feed.";self.noteLabel.textColor=UIColor.secondaryLabelColor;self.noteLabel.font=[UIFont systemFontOfSize:12];self.noteLabel.numberOfLines=2;[self addSubview:self.noteLabel];
         BOOL arabic=[NSLocale.preferredLanguages.firstObject hasPrefix:@"ar"];
         self.scrollLabel=[UILabel new];self.scrollLabel.text=arabic?@"الشريط عند التمرير":@"Bar while scrolling";self.scrollLabel.textColor=UIColor.labelColor;self.scrollLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];[self addSubview:self.scrollLabel];
         self.scrollPicker=[[UISegmentedControl alloc] initWithItems:arabic?@[@"افتراضي",@"تقليص خفيف",@"زر واحد"]:@[@"Default",@"Light shrink",@"Single button"]];

@@ -78,6 +78,21 @@ static void SettingsTest(NSString *mode){
         Assert(picker.selectedSegmentIndex==0,@"69 missing scroll preference is no effect");
         [defaults setInteger:0 forKey:@"tt.reference69.scrollMode"];
     }
+    // Exercise the production standalone settings page, not the optional external hook.
+    UIViewController *standalone=[NSClassFromString(@"TTGSettingsController") new];
+    [standalone loadViewIfNeeded];
+    NSMethodSignature *sig=[standalone methodSignatureForSelector:NSSelectorFromString(@"showCategory:animated:")];
+    Assert(sig!=nil,@"69 standalone appearance page exists without external settings dependency");
+    NSInvocation *inv=[NSInvocation invocationWithMethodSignature:sig];inv.target=standalone;inv.selector=NSSelectorFromString(@"showCategory:animated:");
+    NSInteger appearance=4;BOOL animate=NO;[inv setArgument:&appearance atIndex:2];[inv setArgument:&animate atIndex:3];[inv invoke];
+    UIView *standaloneSettings=Find(standalone.view,@"reference69.standalone.settings");
+    UISegmentedControl *standalonePicker=(id)Find(standaloneSettings,@"reference69.scrollMode");
+    Assert(standaloneSettings&&standalonePicker.numberOfSegments==3,@"69 standalone native page exposes all three scroll options");
+    NSInteger saved=[defaults integerForKey:@"tt.reference69.scrollMode"];
+    Assert(standalonePicker.selectedSegmentIndex==saved,@"69 standalone settings reads persisted mode");
+    standalonePicker.selectedSegmentIndex=(saved+1)%3;[standalonePicker sendActionsForControlEvents:UIControlEventValueChanged];
+    Assert([defaults integerForKey:@"tt.reference69.scrollMode"]==(saved+1)%3,@"69 standalone picker action persists mode");
+    [defaults setInteger:saved forKey:@"tt.reference69.scrollMode"];
     [defaults synchronize];
     NSLog(@"PASS Reference69 TikDog settings %@",mode);fflush(stdout);exit(0);
 }
