@@ -17,8 +17,8 @@ for line in t.splitlines():
             assert f'if(!RC67HookAllowed(@"{cls}"))return %orig;' in line,(cls,line)
             checked+=1
         new=False
-assert checked==76,checked
-print('PASS all 76 native hook methods have per-class/master original-call safety bypass')
+assert checked==77,checked
+print('PASS all 77 native hook methods have per-class/master original-call safety bypass')
 
 assert "#define RC67_REMOTE_ENABLED 0" in s
 assert "#if RC67_REMOTE_ENABLED && !defined(RC67_TEST)" in s

@@ -21,6 +21,42 @@
 @implementation AWEPlayInteractionMusicView @end
 static void Assert(BOOL ok,NSString *message){if(!ok){NSLog(@"FAIL %@",message);exit(1);}NSLog(@"PASS %@",message);}
 static UIView *Find(UIView *v,NSString *name){if([v.accessibilityLabel isEqual:name]||[v.accessibilityIdentifier isEqual:name])return v;for(UIView *c in v.subviews){UIView *f=Find(c,name);if(f)return f;}return nil;}
+// This native fixture class exists before dlopen, so the production Logos hook
+// attaches exactly as it does to the separately signed settings implementation.
+@interface TikDogSettingsViewController:UITableViewController
+@property(nonatomic) NSUInteger originalAppearances;
+@end
+@implementation TikDogSettingsViewController
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];self.originalAppearances++;}
+@end
+static void SettingsTest(NSString *mode){
+    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    BOOL fresh=[mode isEqual:@"--settings-default"];
+    if(fresh)[defaults removeObjectForKey:@"tt.reference69.enabled"];
+    TikDogSettingsViewController *controller=[TikDogSettingsViewController new];
+    [controller loadViewIfNeeded];
+    UIView *original=[[UIView alloc] initWithFrame:CGRectMake(0,0,390,37)];
+    UITableView *table=controller.tableView;table.tableHeaderView=original;
+    id dataSource=table.dataSource,delegate=table.delegate;
+    [controller viewWillAppear:NO];
+    UIView *header=table.tableHeaderView;
+    UISwitch *toggle=(id)Find(header,@"reference69.enabled");
+    Assert([toggle isKindOfClass:UISwitch.class],@"69 native TikDog hook attaches real settings switch");
+    Assert(controller.originalAppearances==1&&original.superview==header,@"69 native original settings method and header preserved");
+    Assert(table.dataSource==dataSource&&table.delegate==delegate,@"69 TikDog native cells and delegates preserved");
+    BOOL expected=![mode isEqual:@"--settings-off-relaunch"];
+    Assert(toggle.on==expected,fresh?@"69 switch defaults ON with no stored key":@"69 settings value survives process relaunch");
+    [controller viewWillAppear:NO];
+    Assert(table.tableHeaderView==header&&controller.originalAppearances==2,@"69 settings attach is idempotent");
+    if(fresh||!expected){
+        toggle.on=!fresh;[toggle sendActionsForControlEvents:UIControlEventValueChanged];
+        Assert([[defaults objectForKey:@"tt.reference69.enabled"] boolValue]==toggle.on,@"69 real valueChanged action persists switch state");
+        [controller viewWillAppear:NO];
+        Assert(toggle.on==!fresh,@"69 reopening native settings retains changed switch");
+    }
+    [defaults synchronize];
+    NSLog(@"PASS Reference69 TikDog settings %@",mode);fflush(stdout);exit(0);
+}
 static void Shot(UIWindow *w,NSString *name){
     NSString *dir=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"shots"];
     [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
@@ -37,6 +73,7 @@ static void Shot(UIWindow *w,NSString *name){
 - (void)hit:(id)sender{UIView *c=[sender isKindOfClass:UIGestureRecognizer.class]?((UIGestureRecognizer *)sender).view:sender;NSString *key=c.accessibilityIdentifier;self.hits[key]=@([self.hits[key] integerValue]+1);self.status.text=[NSString stringWithFormat:@"%@=%@",key,self.hits[key]];}
 - (void)wire:(UIControl *)c key:(NSString *)key{c.accessibilityIdentifier=key;[c addTarget:self action:@selector(hit:) forControlEvents:UIControlEventTouchUpInside];}
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options{
+    for(NSString *argument in NSProcessInfo.processInfo.arguments)if([argument hasPrefix:@"--settings-"])SettingsTest(argument);
     self.hits=[NSMutableDictionary new];self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     UIViewController *vc=[UIViewController new];vc.view.backgroundColor=[UIColor colorWithRed:24./255 green:28./255 blue:31./255 alpha:1];self.window.rootViewController=vc;[self.window makeKeyAndVisible];
     self.status=[[UILabel alloc] initWithFrame:CGRectMake(12,140,300,40)];self.status.accessibilityIdentifier=@"native-result";self.status.textColor=UIColor.whiteColor;[vc.view addSubview:self.status];

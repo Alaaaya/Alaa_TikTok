@@ -23,6 +23,11 @@ codesign --force --sign - "$APP/LaunchTweak.dylib"
 codesign --force --sign - "$APP"
 UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for devices in d["devices"].values() for x in devices if "iPhone" in x["name"]))')
 python3 tests/bounded_simctl.py 120 install "$UDID" "$APP"
+for mode in --settings-default --settings-off-relaunch --settings-on-relaunch; do
+  python3 tests/bounded_simctl.py 150 launch --console "$UDID" test.alaa.reference69 "$mode" 2>&1 | tee -a settings-shots/reference69/settings-log.txt
+done
+! grep -q 'FAIL ' settings-shots/reference69/settings-log.txt
+test "$(grep -c 'PASS Reference69 TikDog settings' settings-shots/reference69/settings-log.txt)" -eq 3
 python3 tests/bounded_simctl.py 150 launch --console "$UDID" test.alaa.reference69 2>&1 | tee settings-shots/reference69/test-log.txt
 ! grep -q 'FAIL ' settings-shots/reference69/test-log.txt
 grep -q 'PASS Reference69 production layout, native routing, reuse and restoration' settings-shots/reference69/test-log.txt

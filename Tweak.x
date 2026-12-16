@@ -1294,6 +1294,10 @@ static void TTJokerPetTouch(UIView *view);
 static char TTJokerTouchStart;
 #include "PhaseOne.inc"
 #include "InterfaceStyle.inc"
+#include "TikDogSettings69.inc"
+%hook TikDogSettingsViewController
+- (void)viewWillAppear:(BOOL)animated { if(!RC67HookAllowed(@"TikDogSettingsViewController"))return %orig; %orig; RR69SettingsAttach((UIViewController *)self); }
+%end
 // Missing runtime classes are safely ignored by the Logos internal generator.
 %hook TTKTabBar
 - (void)layoutSubviews { if(!RC67HookAllowed(@"TTKTabBar"))return %orig; UIWindow *w=((UIView *)self).window; if(RR69Tracking(w)){return;} RR69State *state=objc_getAssociatedObject(w,RR69Key); RR69Release(state); AG66Restore((UIView *)self); %orig; if(state&&JKStyle()==1&&TTGEnabled())TTReference69Apply(w);else AG66Apply((UIView *)self); }

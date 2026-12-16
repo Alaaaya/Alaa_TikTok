@@ -22,7 +22,7 @@ static BOOL RR69Invoke(UIView *v) {
 }
 @interface RR69Button:UIButton
 @property(nonatomic,weak) UIView *native;
-@property(nonatomic,strong) UILabel *count;
+@property(nonatomic,strong) UILabel *countLabel;
 @property(nonatomic,strong) UIView *dot;
 @property(nonatomic) BOOL rail;
 @property(nonatomic) BOOL nativeTouch;
@@ -33,15 +33,15 @@ static BOOL RR69Invoke(UIView *v) {
     if((self=[super initWithFrame:f])){
         self.tintColor=UIColor.whiteColor;self.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
         self.imageView.contentMode=UIViewContentModeScaleAspectFit;
-        self.count=[UILabel new];self.count.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];self.count.textColor=UIColor.whiteColor;self.count.textAlignment=NSTextAlignmentCenter;
-        self.count.userInteractionEnabled=NO;self.count.adjustsFontSizeToFitWidth=YES;self.count.minimumScaleFactor=.7;[self addSubview:self.count];
+        self.countLabel=[UILabel new];self.countLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];self.countLabel.textColor=UIColor.whiteColor;self.countLabel.textAlignment=NSTextAlignmentCenter;
+        self.countLabel.userInteractionEnabled=NO;self.countLabel.adjustsFontSizeToFitWidth=YES;self.countLabel.minimumScaleFactor=.7;[self addSubview:self.countLabel];
         self.dot=[UIView new];self.dot.backgroundColor=[UIColor colorWithRed:1 green:.18 blue:.24 alpha:1];self.dot.layer.cornerRadius=3;self.dot.userInteractionEnabled=NO;self.dot.hidden=YES;[self addSubview:self.dot];
         [self addTarget:self action:@selector(activate) forControlEvents:UIControlEventTouchUpInside];
     }return self;
 }
 - (void)activate {if(self.showsMenuAsPrimaryAction&&self.menu)return;if(!RR69Invoke(self.native)&&self.fallback)self.fallback();}
 - (CGRect)imageRectForContentRect:(CGRect)r {CGFloat s=self.rail?28:25;return CGRectMake((r.size.width-s)/2,self.rail?3:(r.size.height-s)/2,s,s);}
-- (void)layoutSubviews {[super layoutSubviews];self.count.frame=CGRectMake(0,34,self.bounds.size.width,17);self.dot.frame=CGRectMake(CGRectGetMidX(self.bounds)+9,CGRectGetMidY(self.bounds)-15,6,6);}
+- (void)layoutSubviews {[super layoutSubviews];self.countLabel.frame=CGRectMake(0,34,self.bounds.size.width,17);self.dot.frame=CGRectMake(CGRectGetMidX(self.bounds)+9,CGRectGetMidY(self.bounds)-15,6,6);}
 @end
 @interface RR69State:NSObject
 @property(nonatomic,strong) RR69Surface *surface;
@@ -168,8 +168,8 @@ static RR69Button *RR69Make(UIView *parent,NSString *symbol,NSString *label,BOOL
 }
 static void RR69Bind(RR69Button *b,UIView *native,BOOL count){
     b.native=native;b.enabled=native!=nil;
-    b.count.text=count?JKCountText(native,0):nil;
-    b.accessibilityValue=b.count.text;
+    b.countLabel.text=count?JKCountText(native,0):nil;
+    b.accessibilityValue=b.countLabel.text;
 }
 static BOOL RR69Badge(UIView *v,NSUInteger depth) {
     if(depth>5)return NO;

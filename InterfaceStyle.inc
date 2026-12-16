@@ -8,12 +8,13 @@ static NSMutableDictionary *JKReasons;
 static void JKResult(BOOL styled,NSString *reason){if(styled)JKStyled++;else JKSkipped++;if(JKReasons.count<16 || JKReasons[reason])JKReasons[reason]=@([JKReasons[reason] unsignedIntegerValue]+1);}
 static const void *kJKItemKey=&kJKItemKey,*kJKOrigAlphaKey=&kJKOrigAlphaKey;
 typedef NS_ENUM(NSInteger,JKKind){JKKindNone=0,JKKindLike,JKKindComment,JKKindSave,JKKindShare};
+static BOOL RR69Enabled(void){id value=[NSUserDefaults.standardUserDefaults objectForKey:@"tt.reference69.enabled"];return !value||[value boolValue];}
 static NSInteger JKStyle(void){
     NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
     if(![defaults boolForKey:@"tt.reference69.migrated"] && [[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleExecutable"] isEqual:@"TikTok"]){
         [defaults setInteger:1 forKey:JKStyleKey];[defaults setBool:YES forKey:@"tt.reference69.migrated"];
     }
-    return [defaults integerForKey:JKStyleKey];
+    NSInteger style=[defaults integerForKey:JKStyleKey];return style==1&&!RR69Enabled()?0:style;
 }
 // 0 TikTok, 1 Instagram Reels are shipped. 2 Facebook (53) and 3 Joker futuristic are not available yet.
 static BOOL JKStyleAvailable(NSInteger style){return style==0 || style==1 || style==3;}
