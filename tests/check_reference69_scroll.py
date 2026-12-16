@@ -31,3 +31,14 @@ assert '(more?:share)' not in s and 'UIImageRenderingModeAlwaysOriginal' in s an
 for proof in ['menu opens TikTok','menu hidden without a native long-press','rail icons solid white','bar order physical LTR','side rail on the right','opens native','Default: fixed, no motion','Slight shrink','Single button','Hide: bar slides down','Transparent: alpha 0.3','double-tap Home','Solid background','5 localized options','settings forced LTR','unknown tab labels still map']:
     assert proof in fixture,proof
 print('PASS 70 Reels v2 five-mode config, physical LTR, identity tabs, masked natives, gated legacy stretch, glass/haptic/double-tap, fixture proofs')
+
+# Real feed regression: no drag-flag spoof, no feed class name, no delegate theft.
+assert 's.trackedPager!=scroll' in s
+assert 'forKeyPath:@"contentOffset"' in s and 'forKeyPath:@"bounds"' in s
+assert '[scroll.panGestureRecognizer addTarget:self action:@selector(pan:)]' in s
+assert 'NSRunLoopCommonModes' in s and 'CADisplayLink' in s
+assert '[s.feedObserver stop];s.feedObserver=nil;' in s
+assert 'UIApplicationDidEnterBackgroundNotification' in s
+assert 'FixtureVerticalPager' in fixture and '- (BOOL)isDragging{return NO;}' in fixture
+assert '[super setBounds:b]' in fixture
+print('PASS real-pager observation, setter bypass, false dragging, lifecycle and display-link guards')

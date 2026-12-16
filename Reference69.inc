@@ -210,8 +210,11 @@ RR69_PHYSICAL_LTR
 @interface RR69Surface:RR69View
 @property(nonatomic,weak) RR69State *owner;
 @end
+@class RR69FeedObserver;
 @interface RR69State:NSObject
 @property(nonatomic,strong) RR69Surface *surface;
+@property(nonatomic,strong) RR69FeedObserver *feedObserver;
+@property(nonatomic,weak) UIScrollView *trackedPager;
 @property(nonatomic,strong) RR69View *dock,*rail,*selection,*solid;
 @property(nonatomic,strong) RR69EffectView *glass;
 @property(nonatomic,strong) RR69GradientView *gradient;
@@ -442,15 +445,38 @@ static UIImage *RR69FirstImage(UIView *v,NSUInteger depth){
     if([v isKindOfClass:UIImageView.class]&&((UIImageView *)v).image)return ((UIImageView *)v).image;
     for(UIView *c in v.subviews){UIImage *im=RR69FirstImage(c,depth+1);if(im)return im;}return nil;
 }
+// The pager can be a plain UICollectionView. Prefer a scroll ancestor of the
+// actual interaction rail, then full-screen vertical pagers. No class-name gate.
+static BOOL RR69PagerCandidate(UIScrollView *sv,UIWindow *w){
+    if(!RR69Visible(sv)||!sv.scrollEnabled||sv.bounds.size.height< w.bounds.size.height*.5||
+       sv.bounds.size.width<w.bounds.size.width*.8||sv.contentSize.height<=sv.bounds.size.height+1)return NO;
+    for(UIResponder *r=sv;r&&r!=w;r=r.nextResponder){
+        NSString *n=NSStringFromClass(r.class).lowercaseString;
+        if([n containsString:@"comment"]||[n containsString:@"reply"]||[n containsString:@"profile"]||
+           [n containsString:@"search"]||[n containsString:@"horizontal"]||[r isKindOfClass:RR69Surface.class])return NO;
+    }
+    return YES;
+}
 static UIScrollView *RR69FeedScroll(UIWindow *w){
-    UIScrollView *best=nil;CGFloat bestArea=0;NSMutableArray *q=[NSMutableArray arrayWithObject:w];
-    for(NSUInteger i=0;i<q.count&&i<4000;i++){UIView *v=q[i];
-        if([v isKindOfClass:UIScrollView.class]&&RR69Visible(v)){
-            NSString *n=NSStringFromClass(v.class).lowercaseString;UIScrollView *sv=(id)v;
-            if([n containsString:@"feed"]&&![n containsString:@"comment"]&&sv.contentSize.height>sv.bounds.size.height){
-                CGFloat a=sv.bounds.size.width*sv.bounds.size.height;if(a>bestArea){best=sv;bestArea=a;}}
+    if(!w)return nil;
+    UIScrollView *best=nil;CGFloat bestScore=0;NSMutableArray *q=[NSMutableArray arrayWithObject:w];
+    for(NSUInteger i=0;i<q.count&&i<5000;i++){UIView *v=q[i];
+        if([v isKindOfClass:RR69Surface.class])continue;
+        NSString *name=NSStringFromClass(v.class);
+        if([name isEqualToString:@"TTKFeedRightInteractionStackView"]||[name isEqualToString:@"AWEPlayInteractionMusicView"]){
+            for(UIView *p=v.superview;p&&p!=w;p=p.superview)
+                if([p isKindOfClass:UIScrollView.class]&&RR69PagerCandidate((id)p,w))return (id)p;
         }
-        if(![v isKindOfClass:RR69Surface.class])[q addObjectsFromArray:v.subviews];}
+        if([v isKindOfClass:UIScrollView.class]&&RR69PagerCandidate((id)v,w)){
+            UIScrollView *sv=(id)v;
+            BOOL feed=NO;
+            for(UIResponder *r=v;r&&r!=w;r=r.nextResponder)
+                if([NSStringFromClass(r.class).lowercaseString containsString:@"feed"]){feed=YES;break;}
+            CGFloat score=sv.bounds.size.width*sv.bounds.size.height*(sv.pagingEnabled?4:1)*(feed?2:1);
+            if((sv.pagingEnabled||feed)&&score>bestScore){best=sv;bestScore=score;}
+        }
+        [q addObjectsFromArray:v.subviews];
+    }
     return best;
 }
 
@@ -588,18 +614,11 @@ static void RR69SetCollapsed(RR69State *s,BOOL collapsed){
 }
 static void RR69Scroll(UIScrollView *scroll,CGPoint previous){
     RR69State *s=objc_getAssociatedObject(scroll.window,RR69Key);
-    if(!s||s.tracking||!s.feed||(!scroll.dragging&&!scroll.decelerating))return;
+    if(!s||s.tracking||!s.feed||s.trackedPager!=scroll)return;
     CGFloat dx=scroll.contentOffset.x-previous.x,dy=scroll.contentOffset.y-previous.y;
-    if(fabs(dy)<.5||fabs(dy)<=fabs(dx)||scroll.contentSize.height<=scroll.bounds.size.height)return;
-    // Only the outer vertical feed pager, never comments, carousels or nested lists.
-    BOOL feed=NO;
-    for(UIView *v=scroll;v;v=v.superview){
-        NSString *name=NSStringFromClass(v.class).lowercaseString;
-        if([name containsString:@"comment"]||[name containsString:@"reply"]||[name containsString:@"profile"]||[name containsString:@"horizontal"])return;
-        if(v!=scroll&&[v isKindOfClass:UIScrollView.class])return;
-        if([name containsString:@"feed"])feed=YES;
-    }
-    if(!feed)return;
+    if(fabs(dy)<.1||fabs(dy)<=fabs(dx))return;
+    // Offset updates can be driven by TikTok's pager while dragging/decelerating
+    // are both false. Source identity, not UIKit's transient flags, is the gate.
     CGFloat bottom=MAX(-scroll.adjustedContentInset.top,scroll.contentSize.height-scroll.bounds.size.height+scroll.adjustedContentInset.bottom);
     if(scroll.contentOffset.y< -scroll.adjustedContentInset.top||scroll.contentOffset.y>bottom)return; // edge bounce
     RR69ScrollMode mode=RR69Mode();
@@ -614,6 +633,72 @@ static void RR69Scroll(UIScrollView *scroll,CGPoint previous){
         RR69State *st=weak;if(!st||st.scrollGeneration!=generation)return;RR69SetCollapsed(st,NO); // scrolling stopped
     });
 }
+
+// Observe the actual instance without replacing its delegate. bounds also covers
+// UICollectionView/internal pager paths that bypass setContentOffset: entirely.
+static char RR69OffsetContext;
+@interface RR69FeedObserver:NSObject
+@property(nonatomic,strong) UIScrollView *scroll;
+@property(nonatomic,weak) RR69State *owner;
+@property(nonatomic,strong) CADisplayLink *displayLink;
+@property(nonatomic) CGPoint previous;
+@property(nonatomic) CFTimeInterval lastMotion;
+- (void)attach:(UIScrollView *)scroll;
+- (void)stop;
+@end
+@implementation RR69FeedObserver
+- (void)sample {
+    UIScrollView *sv=self.scroll;
+    if(!NSThread.isMainThread||!sv)return;
+    CGPoint now=sv.contentOffset,old=self.previous;self.previous=now;
+    if(!CGPointEqualToPoint(now,old)){self.lastMotion=CACurrentMediaTime();RR69Scroll(sv,old);}
+}
+- (void)observeValueForKeyPath:(NSString *)key ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if(context==&RR69OffsetContext){[self sample];return;}
+    [super observeValueForKeyPath:key ofObject:object change:change context:context];
+}
+- (void)tick:(CADisplayLink *)link {
+    [self sample];
+    UIScrollView *sv=self.scroll;
+    UIGestureRecognizerState state=sv.panGestureRecognizer.state;
+    BOOL pan=state==UIGestureRecognizerStateBegan||state==UIGestureRecognizerStateChanged;
+    if(!sv.window||!self.owner.feed||(!pan&&!sv.decelerating&&CACurrentMediaTime()-self.lastMotion>.3)){
+        [self.displayLink invalidate];self.displayLink=nil;
+    }
+}
+- (void)pan:(UIPanGestureRecognizer *)pan {
+    [self sample];self.lastMotion=CACurrentMediaTime();
+    if(!self.displayLink){
+        self.displayLink=[CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
+        [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
+}
+- (void)background:(NSNotification *)note {
+    [self.displayLink invalidate];self.displayLink=nil;
+    self.owner.scrollGeneration++;RR69SetCollapsed(self.owner,NO);
+}
+- (void)stop {
+    [self.displayLink invalidate];self.displayLink=nil;
+    UIScrollView *old=self.scroll;
+    if(old){
+        [old removeObserver:self forKeyPath:@"contentOffset" context:&RR69OffsetContext];
+        [old removeObserver:self forKeyPath:@"bounds" context:&RR69OffsetContext];
+        [old.panGestureRecognizer removeTarget:self action:@selector(pan:)];
+    }
+    self.scroll=nil;self.owner.trackedPager=nil;
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+- (void)attach:(UIScrollView *)scroll {
+    if(self.scroll==scroll)return;
+    [self stop];self.scroll=scroll;self.owner.trackedPager=scroll;self.previous=scroll.contentOffset;
+    if(!scroll)return;
+    [scroll addObserver:self forKeyPath:@"contentOffset" options:0 context:&RR69OffsetContext];
+    [scroll addObserver:self forKeyPath:@"bounds" options:0 context:&RR69OffsetContext];
+    [scroll.panGestureRecognizer addTarget:self action:@selector(pan:)];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(background:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+}
+- (void)dealloc {[self stop];}
+@end
 
 #pragma mark - Build
 static RR69Button *RR69Make(RR69State *s,UIView *parent,NSString *identifier,UIImage *image,CGFloat iconSize,BOOL rail){
@@ -638,6 +723,7 @@ static RR69Button *RR69HeaderLabel(RR69State *s,NSString *identifier,NSString *t
 }
 __attribute__((visibility("default"))) void TTReference69Restore(UIWindow *w){
     RR69State *s=objc_getAssociatedObject(w,RR69Key);if(!s)return;
+    [s.feedObserver stop];s.feedObserver=nil;
     s.afterTouch=nil;RR69Release(s);
     for(UIView *source in s.observers.keyEnumerator.allObjects)[source removeGestureRecognizer:[s.observers objectForKey:source]];
     [s.observers removeAllObjects];[s.surface removeFromSuperview];
@@ -761,6 +847,8 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     if(s.surface.superview!=host)[host addSubview:s.surface];else if(host.subviews.lastObject!=s.surface)[host bringSubviewToFront:s.surface];
     s.mappingMethod=method;s.bar=bar;s.fakeBar=fake;if(d[@"search"])s.search=d[@"search"];
     UIView *rail=d[@"rail"];s.feed=rail!=nil;
+    if(!s.feedObserver){s.feedObserver=[RR69FeedObserver new];s.feedObserver.owner=s;}
+    [s.feedObserver attach:s.feed?RR69FeedScroll(w):nil];
     CGFloat W=host.bounds.size.width,H=host.bounds.size.height,k=W/430.0;s.unit=k;
     RR69Place(s.surface,host.bounds);
     RR69ScrollMode mode=RR69Mode();if(mode!=s.scrollMode){s.scrollMode=mode;s.collapsed=NO;}

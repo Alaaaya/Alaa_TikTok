@@ -35,11 +35,17 @@ static void RTLSetFrame(UIView *self,SEL _cmd,CGRect f){
 }
 @end
 static FixtureRecorder *gRecorder;
-@interface AWEFeedSlidingScrollView:UIScrollView
+@interface FixtureVerticalPager:UIScrollView
 @property(nonatomic) BOOL fakeDragging;
 @end
-@implementation AWEFeedSlidingScrollView
-- (BOOL)isDragging{return self.fakeDragging;}
+@implementation FixtureVerticalPager
+- (BOOL)isDragging{return NO;}
+- (void)setContentOffset:(CGPoint)offset {
+    // Simulate a collection/pager implementation that bypasses the hooked setter.
+    [self willChangeValueForKey:@"contentOffset"];
+    CGRect b=self.bounds;b.origin=offset;[super setBounds:b];
+    [self didChangeValueForKey:@"contentOffset"];
+}
 @end
 @interface TTKTabBar:UIView @end
 @implementation TTKTabBar
@@ -83,7 +89,7 @@ static NSArray *TabTitles(void){
     if(gLabelsMode==1)return @[@"T-a",@"T-b",@"T-c",@"T-d"]; // no known keyword: forces the fake-bar title path
     return gRTL?@[@"الرئيسية",@"الأصدقاء",@"البريد الوارد",@"الملف الشخصي"]:@[@"Home",@"Friends",@"Inbox",@"Profile"];
 }
-static UIView *gBar,*gFeedCells[3];static AWEFeedSlidingScrollView *gFeed;static TTKFakeTabBar *gFake;
+static UIView *gBar,*gFeedCells[3];static FixtureVerticalPager *gFeed;static TTKFakeTabBar *gFake;
 static UIView *BuildCell(CGFloat W,CGFloat H,NSUInteger index){
     UIView *cell=[[UIView alloc] initWithFrame:CGRectMake(0,H*index,W,H)];cell.clipsToBounds=YES;cell.backgroundColor=UIColor.blackColor;
     // Player inset to the native bar top, as on device.
@@ -129,7 +135,7 @@ static void MirrorOnce(UIView *v,NSUInteger depth){
 static UIViewController *BuildTikTok(UIWindow *w){
     UIViewController *vc=[UIViewController new];UIView *root=vc.view;root.backgroundColor=UIColor.blackColor;
     CGFloat W=w.bounds.size.width,H=w.bounds.size.height;
-    gFeed=[[AWEFeedSlidingScrollView alloc] initWithFrame:CGRectMake(0,0,W,H)];gFeed.pagingEnabled=YES;gFeed.contentSize=CGSizeMake(W,H*3);
+    gFeed=[[FixtureVerticalPager alloc] initWithFrame:CGRectMake(0,0,W,H)];gFeed.pagingEnabled=YES;gFeed.contentSize=CGSizeMake(W,H*3);
     gFeed.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;gFeed.showsVerticalScrollIndicator=NO;
     for(NSUInteger i=0;i<3;i++){gFeedCells[i]=BuildCell(W,H,i);[gFeed addSubview:gFeedCells[i]];}
     [root addSubview:gFeed];

@@ -1,7 +1,7 @@
 name: Reels v2 fast (arm64 macos-26)
 on:
   push:
-    branches: [hark/reels-v2]
+    branches: [hark/reels-v2, kat/scroll-fix]
   workflow_dispatch:
 permissions:
   contents: read
