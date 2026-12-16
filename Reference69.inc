@@ -470,6 +470,9 @@ static NSArray<NSArray *> *RR69Targets(UIGestureRecognizer *g){
         Ivar ti=class_getInstanceVariable(object_getClass(t),"_target"),ai=class_getInstanceVariable(object_getClass(t),"_action");
         if(!RR69IvarIs(ti,'@')||!RR69IvarIs(ai,':'))continue;
         id target=object_getIvar(t,ti);SEL action=*(SEL *)((uint8_t *)(__bridge void *)t+ivar_getOffset(ai));
+        // Only TikTok's own handlers: skip this tweak's observers (TT48 comment-reaction observer, RR69*).
+        NSString *cls=target?NSStringFromClass([target class]):@"";
+        if([cls hasPrefix:@"TT48"]||[cls hasPrefix:@"RR69"])continue;
         if(target&&action&&[target respondsToSelector:action])[out addObject:@[target,NSStringFromSelector(action)]];
     }
     return out;

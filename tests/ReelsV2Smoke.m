@@ -200,6 +200,7 @@ static void RunTests(UIWindow *w){
     // Menu: TikTok's original long-press panel, never the share sheet; hidden when absent.
     UIView *menu=Find(root,@"reelsv2.menu"),*send=Find(root,@"reelsv2.send");
     Check(!menu.hidden&&[DebugLog() containsString:@"reelsv2 menu=native-longpress"],[L stringByAppendingString:@" menu opens TikTok's native long-press panel (log menu=native-longpress)"]);
+    Check([DebugLog() containsString:@"fired=1"]&&![DebugLog() containsString:@"TT48GestureObserver"],[L stringByAppendingString:@" menu fires only TikTok's handler (no tweak observers)"]);
     CGFloat sendY=CGRectGetMinY(WR(send));
     for(int i=0;i<3;i++)for(UIView *v in gFeedCells[i].subviews)for(UIGestureRecognizer *g in v.gestureRecognizers)g.enabled=NO;
     Apply(w);
