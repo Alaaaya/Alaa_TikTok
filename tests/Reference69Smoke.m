@@ -126,8 +126,15 @@ static void ScrollTest(UIWindow *window,NSArray *tabs,void (*apply)(UIWindow *))
     [window.rootViewController.view insertSubview:comment atIndex:0];comment.contentOffset=CGPointMake(0,40);Assert(circle.hidden,@"69 comments ignored");[comment removeFromSuperview];
     AWEFeedScrollView *nested=[[AWEFeedScrollView alloc] initWithFrame:scroll.bounds];nested.contentSize=scroll.contentSize;[scroll addSubview:nested];nested.contentOffset=CGPointMake(0,40);Assert(circle.hidden,@"69 nested scrolling ignored");[nested removeFromSuperview];
     scroll.contentOffset=CGPointMake(30,170);
-    UIGestureRecognizer *observer=circle.gestureRecognizers.firstObject;UITouch *a=[UITouch new],*b=[UITouch new];
+    // UIButton may install private recognizers before our passive observer.
+    // Exercise the production observer, never an order-dependent UIKit recognizer.
+    UIGestureRecognizer *observer=nil;
+    for(UIGestureRecognizer *g in circle.gestureRecognizers)if([NSStringFromClass(g.class) isEqual:@"RR69Observer"])observer=g;
+    NSLog(@"69 circle observers=%@ selected=%@",circle.gestureRecognizers,observer);
+    Assert(observer!=nil,@"69 circle passive touch observer exists");
+    UITouch *a=[UITouch new],*b=[UITouch new];
     [observer touchesBegan:[NSSet setWithObject:a] withEvent:nil];[observer touchesBegan:[NSSet setWithObject:b] withEvent:nil];
+    Assert([[observer valueForKey:@"observing"] boolValue]&&[[state valueForKey:@"tracking"] unsignedIntegerValue]>0,@"69 held circle production observer tracks fingers");
     CGRect held=dock.frame;scroll.contentOffset=CGPointMake(30,140);apply(window);
     Assert(CGRectEqualToRect(held,dock.frame)&&!circle.hidden,@"69 held circle geometry frozen during scroll and relayout");
     [observer touchesEnded:[NSSet setWithObject:a] withEvent:nil];scroll.contentOffset=CGPointMake(30,110);

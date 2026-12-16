@@ -25,3 +25,8 @@ print('PASS 69 three-mode strict default-none config, independent picker, event-
 # Interrupted light-mode animations must not disable the newly shown circle.
 assert s.count('UIViewAnimationOptionAllowUserInteraction|UIViewAnimationOptionBeginFromCurrentState') == 2
 assert 'Assert(circleHit==circle,' in fixture
+
+# UIKit owns recognizer ordering. Held-circle proof must select our observer.
+assert 'observer=circle.gestureRecognizers.firstObject' not in fixture
+assert '69 circle passive touch observer exists' in fixture
+assert '69 held circle production observer tracks fingers' in fixture
