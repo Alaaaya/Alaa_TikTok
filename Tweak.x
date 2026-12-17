@@ -1622,7 +1622,7 @@ static UIStackView *TTAppearanceGroup(NSArray<UIView *> *rows){
 @property(nonatomic, strong) UIVisualEffectView *panel;
 @property(nonatomic, strong) UIView *shade;
 @property(nonatomic, strong) UIStackView *stack;
-@property(nonatomic, strong) NSLayoutConstraint *panelHeight,*panelWidth;
+@property(nonatomic, strong) NSLayoutConstraint *panelHeight,*panelWidth,*panelMaximumWidth;
 @property(nonatomic,strong) UIStackView *appearanceAdvanced;
 @property(nonatomic, strong) NSLayoutConstraint *panelCenter;
 @property(nonatomic, strong) UIButton *backButton;
@@ -1798,8 +1798,10 @@ static UIStackView *TTAppearanceGroup(NSArray<UIView *> *rows){
     [UIView animateWithDuration:.4 delay:0 usingSpringWithDamping:.64 initialSpringVelocity:.4 options:UIViewAnimationOptionBeginFromCurrentState animations:^{tile.alpha=1;tile.transform=CGAffineTransformIdentity;} completion:nil];
 }
 - (void)appearanceMore:(UIButton *)button{
-    self.appearanceAdvanced.hidden=!self.appearanceAdvanced.hidden;
-    [button setTitle:self.appearanceAdvanced.hidden?RR69Text(@"More appearance settings",@"إعدادات المظهر الإضافية"):RR69Text(@"Hide extra settings",@"إخفاء الإعدادات الإضافية") forState:UIControlStateNormal];
+    BOOL expanded=self.appearanceAdvanced.superview!=nil;
+    if(expanded){[self.stack removeArrangedSubview:self.appearanceAdvanced];[self.appearanceAdvanced removeFromSuperview];}
+    else [self.stack addArrangedSubview:self.appearanceAdvanced];
+    [button setTitle:expanded?RR69Text(@"More appearance settings",@"إعدادات المظهر الإضافية"):RR69Text(@"Hide extra settings",@"إخفاء الإعدادات الإضافية") forState:UIControlStateNormal];
     [self.view setNeedsLayout];
 }
 - (void)appearanceSection:(NSString *)title control:(UISegmentedControl *)control{
@@ -1850,7 +1852,7 @@ static UIStackView *TTAppearanceGroup(NSArray<UIView *> *rows){
     // Keep the separate legacy Reels enable switch accessible without duplicating primary controls.
     UILabel *reels=[UILabel new];reels.text=oldHeader.toggle.accessibilityLabel;reels.textColor=UIColor.whiteColor;reels.font=[UIFont systemFontOfSize:13];
     UIStackView *enable=[UIStackView new];enable.axis=UILayoutConstraintAxisHorizontal;enable.spacing=10;[enable addArrangedSubview:reels];[oldHeader.toggle removeFromSuperview];[enable addArrangedSubview:oldHeader.toggle];[self.appearanceAdvanced addArrangedSubview:enable];
-    self.appearanceAdvanced.hidden=YES;[self.stack addArrangedSubview:self.appearanceAdvanced];
+    UIButton *categories=[UIButton buttonWithType:UIButtonTypeSystem];[categories setTitle:RR69Text(@"Back to settings categories",@"الرجوع إلى فئات الإعدادات") forState:UIControlStateNormal];[categories addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];[categories.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;[self.appearanceAdvanced addArrangedSubview:categories];
 }
 - (void)openCategory:(UIButton *)tile { [self showCategory:tile.tag animated:YES]; }
 - (void)goBack { [self showCategory:-1 animated:YES]; }
@@ -2162,8 +2164,8 @@ static UIStackView *TTAppearanceGroup(NSArray<UIView *> *rows){
     self.panelCenter.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
         self.panelCenter,
-        [self.panel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.panel.widthAnchor constraintLessThanOrEqualToConstant:390],
+        [self.panel.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
+        (self.panelMaximumWidth=[self.panel.widthAnchor constraintLessThanOrEqualToConstant:390]),
         [self.panel.leftAnchor constraintGreaterThanOrEqualToAnchor:safe.leftAnchor constant:14],
         [self.panel.rightAnchor constraintLessThanOrEqualToAnchor:safe.rightAnchor constant:-14],
         width,
@@ -2190,8 +2192,9 @@ static UIStackView *TTAppearanceGroup(NSArray<UIView *> *rows){
     if(!self.panelHeight)return;
     [self forceLTR:self.view];
     BOOL appearance=self.category==4;
-    CGFloat ratio=appearance?.94:.70;
-    if(self.panelWidth&&fabs(self.panelWidth.multiplier-ratio)>.001){self.panelWidth.active=NO;self.panelWidth=[self.panel.widthAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor multiplier:ratio];self.panelWidth.priority=UILayoutPriorityDefaultHigh;self.panelWidth.active=YES;}
+    CGFloat ratio=appearance?1:.70;
+    if(self.panelWidth&&fabs(self.panelWidth.multiplier-ratio)>.001){self.panelWidth.active=NO;self.panelWidth=appearance?[self.panel.widthAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor constant:-28]:[self.panel.widthAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor multiplier:.70];self.panelWidth.priority=UILayoutPriorityDefaultHigh;self.panelWidth.active=YES;}
+    self.panelMaximumWidth.constant=appearance?440:390;
     ((TTJokerHeader *)self.pageHeader).home=self.category==-1;[self.pageHeader setNeedsLayout];[self.pageHeader layoutIfNeeded];
     self.pageTitle.textAlignment=NSTextAlignmentLeft;self.subtitle.textAlignment=NSTextAlignmentLeft;
     self.sheen.frame=self.panel.bounds;self.specular.frame=self.panel.bounds;self.edgeMask.frame=self.panel.bounds;

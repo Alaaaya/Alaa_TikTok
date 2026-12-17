@@ -338,7 +338,15 @@ static void RunTests(UIWindow *w){
     bg.selectedSegmentIndex=1;[bg sendActionsForControlEvents:UIControlEventValueChanged];
     Check([NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.barBackground"]==1,[L stringByAppendingString:@" background option persists"]);
     SetMode(0);SetBg(0);
-    UIViewController *appearance=AppearanceController();UIView *sheet=Find(appearance.view,@"appearance.sheet");
+    UIViewController *appearance=AppearanceController();appearance.modalPresentationStyle=UIModalPresentationOverFullScreen;
+    [w.rootViewController presentViewController:appearance animated:NO completion:nil];Spin(.5);[appearance.view layoutIfNeeded];Spin(.2);
+    UIView *sheet=Find(appearance.view,@"appearance.sheet");
+    UIButton *close=[appearance valueForKey:@"closeButton"];UILabel *appearanceTitle=[appearance valueForKey:@"pageTitle"];
+    CGRect closeRect=[close convertRect:close.bounds toView:w],titleRect=[appearanceTitle convertRect:appearanceTitle.bounds toView:w],sheetRect=[sheet convertRect:sheet.bounds toView:w];
+    Check(CGRectGetMidX(closeRect)<CGRectGetMidX(sheetRect)&&fabs(CGRectGetMidX(titleRect)-CGRectGetMidX(sheetRect))<2&&appearanceTitle.textAlignment==NSTextAlignmentCenter,[L stringByAppendingString:@" presented sheet centers title and keeps round X physically left in RTL"]);
+    UIView *closeHit=[w hitTest:CGPointMake(CGRectGetMidX(closeRect),CGRectGetMidY(closeRect)) withEvent:nil];
+    Check(closeHit==close||[closeHit isDescendantOfView:close],[L stringByAppendingString:@" physical sheet hit-test reaches close button"]);
+
     Check([sheet isKindOfClass:UIVisualEffectView.class]&&((UIVisualEffectView *)sheet).effect!=nil,[L stringByAppendingString:@" real appearance sheet uses live glass material"]);
     UISegmentedControl *appearanceScroll=(id)Find(appearance.view,@"reference69.scrollMode"),*appearanceBg=(id)Find(appearance.view,@"reference69.barBackground");
     Check(appearanceScroll.numberOfSegments==5&&appearanceBg.numberOfSegments==2,[L stringByAppendingString:@" redesigned appearance keeps scroll and background options"]);
@@ -351,7 +359,12 @@ static void RunTests(UIWindow *w){
     Check(Find(appearance.view,@"appearance.downloadImage")&&Find(appearance.view,@"appearance.viewImage"),[L stringByAppendingString:@" grouped image buttons preserve both icon import entry points"]);
     UIButton *more=(id)Find(appearance.view,@"appearance.more");[more sendActionsForControlEvents:UIControlEventTouchUpInside];
     UIStackView *advanced=[appearance valueForKey:@"appearanceAdvanced"];
-    Check(advanced&&!advanced.hidden&&advanced.arrangedSubviews.count>5,[L stringByAppendingString:@" all legacy appearance settings remain accessible"]);
+    Check(advanced&&advanced.superview&&advanced.arrangedSubviews.count>5,[L stringByAppendingString:@" all legacy appearance settings remain accessible"]);
+    [more sendActionsForControlEvents:UIControlEventTouchUpInside];Check(advanced.superview==nil,[L stringByAppendingString:@" collapsed advanced controls are detached without zero-height conflicts"]);
+    UIButton *download=(id)Find(appearance.view,@"appearance.downloadImage");
+    NSArray *actions=[download actionsForTarget:appearance forControlEvent:UIControlEventTouchUpInside];
+    Check([actions containsObject:@"changeToolIcon:"]&&download.tag==1221,[L stringByAppendingString:@" custom image row retains original native picker action and download tag"]);
+    [appearance dismissViewControllerAnimated:NO completion:nil];Spin(.2);
     SetMode(0);SetBg(0);
 }
 
