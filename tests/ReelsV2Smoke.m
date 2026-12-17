@@ -340,11 +340,16 @@ static void RunTests(UIWindow *w){
     Check([NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.barBackground"]==1,[L stringByAppendingString:@" background option persists"]);
     SetMode(0);SetBg(0);
     UIViewController *appearance=AppearanceController();appearance.modalPresentationStyle=UIModalPresentationOverFullScreen;
-    [w.rootViewController presentViewController:appearance animated:NO completion:nil];Spin(.2);
+    [appearance loadViewIfNeeded];
+    __block BOOL appearancePresented=NO;
+    [w.rootViewController presentViewController:appearance animated:NO completion:^{appearancePresented=YES;}];
+    NSDate *presentationDeadline=[NSDate dateWithTimeIntervalSinceNow:15];
+    while(!appearancePresented&&presentationDeadline.timeIntervalSinceNow>0)Spin(.05);
+    Check(appearancePresented,[L stringByAppendingString:@" appearance presentation completes before interaction"]);
     UIView *animatedPanel=[appearance valueForKey:@"panel"];
-    NSDate *entranceDeadline=[NSDate dateWithTimeIntervalSinceNow:5];
+    NSDate *entranceDeadline=[NSDate dateWithTimeIntervalSinceNow:10];
     while(animatedPanel.layer.animationKeys.count&&entranceDeadline.timeIntervalSinceNow>0)Spin(.05);
-    Check(animatedPanel.layer.animationKeys.count==0,[L stringByAppendingString:@" appearance entrance animation settles before physical interaction"]);
+    Check(animatedPanel!=nil&&animatedPanel.window==w&&animatedPanel.layer.animationKeys.count==0,[L stringByAppendingString:@" appearance entrance animation settles before physical interaction"]);
     [appearance.view layoutIfNeeded];Spin(.1);
     UIView *sheet=Find(appearance.view,@"appearance.sheet");
     UIButton *close=[appearance valueForKey:@"closeButton"];UILabel *appearanceTitle=[appearance valueForKey:@"pageTitle"];
@@ -364,6 +369,7 @@ static void RunTests(UIWindow *w){
     for(NSUInteger index=0;index<5;index++){
         NSString *caption=[appearanceScroll titleForSegmentAtIndex:index];
         CGFloat textWidth=[caption sizeWithAttributes:@{NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]}].width;
+        Log(@"FIT %@ caption=%@ text=%.2f available=%.2f",L,caption,textWidth,segmentWidth);
         if(textWidth+12>segmentWidth)fits=NO;
     }
     Check(fits,[L stringByAppendingString:@" all five appearance scroll option titles fit without ellipsis"]);

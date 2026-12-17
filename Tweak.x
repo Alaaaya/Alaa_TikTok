@@ -1833,8 +1833,8 @@ static UIStackView *TTAppearanceGroup(NSArray<UIView *> *rows){
     }
     self.stack.spacing=9;
     [self appearanceSection:RR69Text(@"Interface style",@"نمط الواجهة") control:style];
-    // Keep every English option readable at phone width without changing stored modes.
-    NSArray *compactModes=@[RR69Text(@"Default",@"افتراضي"),RR69Text(@"Shrink",@"تصغير خفيف"),RR69Text(@"Single",@"زر واحد"),RR69Text(@"Hide",@"إخفاء"),RR69Text(@"Fade",@"شفاف")];
+    // Keep every localized option readable at phone width without changing stored modes.
+    NSArray *compactModes=@[RR69Text(@"Default",@"افتراضي"),RR69Text(@"Shrink",@"تصغير"),RR69Text(@"Single",@"زر واحد"),RR69Text(@"Hide",@"إخفاء"),RR69Text(@"Fade",@"شفاف")];
     for(NSUInteger index=0;index<compactModes.count;index++)[oldHeader.scrollPicker setTitle:compactModes[index] forSegmentAtIndex:index];
     [self appearanceSection:RR69Text(@"Scroll behavior",@"سلوك التمرير") control:oldHeader.scrollPicker];
     [self appearanceSection:RR69Text(@"Bar background",@"خلفية الشريط") control:oldHeader.backgroundPicker];
