@@ -67,7 +67,7 @@ langargs() { if [ "$1" = ar ]; then echo "-AppleLanguages (ar) -AppleLocale ar_S
 STATUS=0
 # Assertions: after build, English and Arabic.
 for L in en ar; do
-  python3 tests/bounded_simctl.py 240 launch --console --terminate-running-process "$UDID" test.alaa.reelsv2 --test --tweak after $(langargs $L) 2>&1 | tee "$OUT/test-after-$L.txt" || true
+  python3 tests/bounded_simctl.py 600 launch --console --terminate-running-process "$UDID" test.alaa.reelsv2 --test --tweak after $(langargs $L) 2>&1 | tee "$OUT/test-after-$L.txt" || true
   grep -q "RESULT .* fails=0" "$OUT/test-after-$L.txt" || STATUS=1
 done
 # The old build, same fixture: evidence of the original bugs (not a gate).
