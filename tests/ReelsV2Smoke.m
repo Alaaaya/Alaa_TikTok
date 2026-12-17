@@ -364,6 +364,14 @@ static void RunTests(UIWindow *w){
     UIButton *download=(id)Find(appearance.view,@"appearance.downloadImage");
     NSArray *actions=[download actionsForTarget:appearance forControlEvent:UIControlEventTouchUpInside];
     Check([actions containsObject:@"changeToolIcon:"]&&download.tag==1221,[L stringByAppendingString:@" custom image row retains original native picker action and download tag"]);
+    for(NSString *identifier in @[@"appearance.downloadImage",@"appearance.viewImage"]){
+        UIButton *button=(id)Find(appearance.view,identifier);[button sendActionsForControlEvents:UIControlEventTouchUpInside];Spin(.6);
+        UIAlertController *menu=(id)appearance.presentedViewController;
+        BOOL original=[menu isKindOfClass:UIAlertController.class]&&menu.actions.count==4;
+        NSString *expected=[identifier isEqualToString:@"appearance.downloadImage"]?@"Joker · أيقونة التنزيل":@"Joker · أيقونة العين";
+        Check(original&&[menu.title isEqualToString:expected],[L stringByAppendingFormat:@" %@ opens original photo/file/reset picker menu",identifier]);
+        [appearance dismissViewControllerAnimated:NO completion:nil];Spin(.3);
+    }
     [appearance dismissViewControllerAnimated:NO completion:nil];Spin(.2);
     SetMode(0);SetBg(0);
 }
