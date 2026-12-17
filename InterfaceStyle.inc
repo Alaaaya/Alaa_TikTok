@@ -12,7 +12,12 @@ static BOOL RR69Enabled(void){id value=[NSUserDefaults.standardUserDefaults obje
 static NSInteger JKStyle(void){
     NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
     if(![defaults boolForKey:@"tt.reference69.migrated"] && [[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleExecutable"] isEqual:@"TikTok"]){
-        [defaults setInteger:1 forKey:JKStyleKey];[defaults setBool:YES forKey:@"tt.reference69.migrated"];
+        [defaults setBool:YES forKey:@"tt.reference69.migrated"];
+    }
+    if(![defaults boolForKey:@"tt.interface.pickerTikTokAlaaMigrated"]){
+        NSInteger saved=[defaults integerForKey:JKStyleKey];
+        if(saved==1 || saved==2)[defaults setInteger:0 forKey:JKStyleKey];
+        [defaults setBool:YES forKey:@"tt.interface.pickerTikTokAlaaMigrated"];
     }
     NSInteger style=[defaults integerForKey:JKStyleKey];return style==1&&!RR69Enabled()?0:style;
 }
@@ -22,7 +27,7 @@ static BOOL JKStyleAvailable(NSInteger style){return style==0 || style==1 || sty
 #ifndef JK_INSTA_SHIPPED
 #define JK_INSTA_SHIPPED 1
 #endif
-static BOOL JKPickerAvailable(NSInteger style){return style==0 || (JK_INSTA_SHIPPED && style==1) || style==3;}
+static BOOL JKPickerAvailable(NSInteger style){return style==0 || style==3;}
 static BOOL JKStyleOn(void){NSInteger s=JKStyle();return (s==1 || s==3) && JKStyleAvailable(s);}
 static BOOL JKAlaa(void){return JKStyle()==3;}
 static id JKObject(id object,NSString *name) {
@@ -671,13 +676,10 @@ static void JKStyleApplyAll(void) {
 @end
 @implementation JKStylePicker
 - (void)changed:(UISegmentedControl *)s {
-    if(!JKPickerAvailable(s.selectedSegmentIndex)) {
-        s.selectedSegmentIndex=JKStyle();
-        self.note.text=@"هالنمط لسا مو متوفر. Facebook بالنسخة 54، وJoker المستقبلي بعد الموافقة على التصميم.";
-        return;
-    }
-    [[NSUserDefaults standardUserDefaults] setInteger:s.selectedSegmentIndex forKey:JKStyleKey];JKLog([NSString stringWithFormat:@"picker selected=%ld stored=%ld",(long)s.selectedSegmentIndex,(long)JKStyle()]);
-    self.note.text=s.selectedSegmentIndex==3?@"نمط Alaa (فيض): أزرار الإعجاب والحفظ بألوان فيض، وشريط سفلي زجاجي. باقي الواجهة أصلية.":s.selectedSegmentIndex==1?@"نمط Instagram: شريط عائم، ريلز، بحث ووارد، وأزرار المشاركة. الحفظ ضمن قائمة المزيد.":@"واجهة TikTok الأصلية.";
+    if(s.selectedSegmentIndex<0 || s.selectedSegmentIndex>1)return;
+    NSInteger style=s.selectedSegmentIndex==1?3:0;
+    [[NSUserDefaults standardUserDefaults] setInteger:style forKey:JKStyleKey];JKLog([NSString stringWithFormat:@"picker selected=%ld stored=%ld",(long)s.selectedSegmentIndex,(long)JKStyle()]);
+    self.note.text=style==3?@"نمط Alaa (فيض): أزرار الإعجاب والحفظ بألوان فيض، وشريط سفلي زجاجي. باقي الواجهة أصلية.":@"واجهة TikTok الأصلية.";
     JKStyleApplyAll();
 }
 @end
@@ -685,9 +687,9 @@ static void JKAddStylePicker(UIStackView *stack) {
     UILabel *title=[UILabel new];title.text=@"نمط الواجهة";title.textColor=[UIColor colorWithWhite:1 alpha:.88];
     title.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];title.textAlignment=NSTextAlignmentLeft;
     [stack addArrangedSubview:title];
-    UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"TikTok",JK_INSTA_SHIPPED?@"Instagram":@"Instagram · قريباً",@"Facebook · قريباً",@"Alaa"]];
+    UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:@[@"TikTok",@"Alaa"]];
     seg.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
-    seg.selectedSegmentIndex=JKPickerAvailable(JKStyle())?JKStyle():0;
+    seg.selectedSegmentIndex=JKPickerAvailable(JKStyle())&&JKStyle()==3?1:0;
     seg.accessibilityLabel=@"نمط الواجهة";
     [seg.heightAnchor constraintEqualToConstant:42].active=YES;
     seg.backgroundColor=[UIColor colorWithWhite:1 alpha:.08];
@@ -696,7 +698,7 @@ static void JKAddStylePicker(UIStackView *stack) {
     seg.layer.cornerRadius=12;seg.clipsToBounds=YES;
     JKStylePicker *picker=[JKStylePicker new];
     UILabel *note=[UILabel new];note.numberOfLines=0;note.font=[UIFont systemFontOfSize:12];note.textColor=[UIColor colorWithWhite:1 alpha:.74];
-    note.textAlignment=NSTextAlignmentLeft;note.text=@"Instagram يضيف شريطاً عائماً وأزرار Reels. الحفظ ضمن قائمة المزيد، والإنشاء والأصدقاء في الأعلى.";
+    note.textAlignment=NSTextAlignmentLeft;note.text=JKStyle()==3?@"نمط Alaa (فيض): أزرار الإعجاب والحفظ بألوان فيض، وشريط سفلي زجاجي. باقي الواجهة أصلية.":@"واجهة TikTok الأصلية.";
     picker.note=note;objc_setAssociatedObject(seg,"jk.picker",picker,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [seg addTarget:picker action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
     [stack addArrangedSubview:seg];[stack addArrangedSubview:note];

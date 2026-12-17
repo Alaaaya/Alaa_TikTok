@@ -362,7 +362,7 @@ static void RunState(UIWindow *w){
     gTaps=[NSMutableArray new];gRecorder=[FixtureRecorder new];
     if(test)[NSFileManager.defaultManager removeItemAtPath:[Docs() stringByAppendingPathComponent:@"joker_debug.txt"] error:nil];
     NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
-    [d setInteger:1 forKey:@"tt.interface.style"];[d setBool:YES forKey:@"tt.reference69.enabled"];[d setBool:YES forKey:@"tt.reference69.migrated"];[d setBool:YES forKey:@"alaa_tt_glass_enabled"];
+    [d setBool:YES forKey:@"tt.interface.pickerTikTokAlaaMigrated"];[d setInteger:1 forKey:@"tt.interface.style"];[d setBool:YES forKey:@"tt.reference69.enabled"];[d setBool:YES forKey:@"tt.reference69.migrated"];[d setBool:YES forKey:@"alaa_tt_glass_enabled"];
     self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     self.window.rootViewController=BuildTikTok(self.window);[self.window makeKeyAndVisible];
     NSString *dylib=[NSBundle.mainBundle pathForResource:[gTweak isEqual:@"before"]?@"Before":@"After" ofType:@"dylib"];
@@ -374,7 +374,25 @@ static void RunState(UIWindow *w){
     [NSTimer scheduledTimerWithTimeInterval:.8 repeats:NO block:^(NSTimer *timer){
         // Rebuild after dlopen so every hook sees the native views appear.
         w.rootViewController=BuildTikTok(w);Spin(.3);
-        if(test){RunTests(w);
+        if(test){
+            for(NSNumber *legacy in @[@1,@2]){
+                [d removeObjectForKey:@"tt.interface.pickerTikTokAlaaMigrated"];
+                [d setInteger:legacy.integerValue forKey:@"tt.interface.style"];Apply(w);
+                Check([d integerForKey:@"tt.interface.style"]==0,@"legacy Instagram/Facebook preference migrates to TikTok");
+            }
+            [d removeObjectForKey:@"tt.interface.pickerTikTokAlaaMigrated"];
+            [d setInteger:3 forKey:@"tt.interface.style"];Apply(w);
+            Check([d integerForKey:@"tt.interface.style"]==3,@"saved Alaa preference survives migration");
+            id picker=[NSClassFromString(@"JKStylePicker") new];
+            UISegmentedControl *choices=[[UISegmentedControl alloc] initWithItems:@[@"TikTok",@"Alaa"]];
+            choices.selectedSegmentIndex=1;
+            ((void(*)(id,SEL,id))objc_msgSend)(picker,NSSelectorFromString(@"changed:"),choices);
+            Check([d integerForKey:@"tt.interface.style"]==3,@"Alaa picker index one retains style value three");
+            choices.selectedSegmentIndex=0;
+            ((void(*)(id,SEL,id))objc_msgSend)(picker,NSSelectorFromString(@"changed:"),choices);
+            Check([d integerForKey:@"tt.interface.style"]==0,@"TikTok picker index zero selects native style");
+            [d setInteger:1 forKey:@"tt.interface.style"];Apply(w);Spin(.3);
+            RunTests(w);
             gLabelsMode=1;w.rootViewController=BuildTikTok(w);Spin(.3);Apply(w);NSArray *ids=@[@"home",@"friends",@"inbox",@"profile"];BOOL ok=YES;
             for(NSString *i in ids){[gTaps removeAllObjects];Tap(w.rootViewController.view,[@"reelsv2." stringByAppendingString:i]);if(![gTaps.lastObject isEqualToString:i])ok=NO;}
             Check(ok,[NSString stringWithFormat:@"%@ unknown tab labels still map by TTKFakeTabBar titles",gRTL?@"AR":@"EN"]);
