@@ -340,12 +340,13 @@ static void RunTests(UIWindow *w){
     Check([NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.barBackground"]==1,[L stringByAppendingString:@" background option persists"]);
     SetMode(0);SetBg(0);
     UIViewController *appearance=AppearanceController();appearance.modalPresentationStyle=UIModalPresentationOverFullScreen;
-    [w.rootViewController presentViewController:appearance animated:NO completion:nil];Spin(.5);[appearance.view layoutIfNeeded];Spin(.2);
+    [w.rootViewController presentViewController:appearance animated:NO completion:nil];Spin(1.2);[appearance.view layoutIfNeeded];Spin(.2);
     UIView *sheet=Find(appearance.view,@"appearance.sheet");
     UIButton *close=[appearance valueForKey:@"closeButton"];UILabel *appearanceTitle=[appearance valueForKey:@"pageTitle"];
     CGRect closeRect=[close convertRect:close.bounds toView:w],titleRect=[appearanceTitle convertRect:appearanceTitle.bounds toView:w],sheetRect=[sheet convertRect:sheet.bounds toView:w];
     Check(CGRectGetMidX(closeRect)<CGRectGetMidX(sheetRect)&&fabs(CGRectGetMidX(titleRect)-CGRectGetMidX(sheetRect))<2&&appearanceTitle.textAlignment==NSTextAlignmentCenter,[L stringByAppendingString:@" presented sheet centers title and keeps round X physically left in RTL"]);
     UIView *closeHit=[w hitTest:CGPointMake(CGRectGetMidX(closeRect),CGRectGetMidY(closeRect)) withEvent:nil];
+    Log(@"CLOSE hit=%@ close=%@ header=%@ panel=%@ view=%@ animations=%@",closeHit,close,close.superview,sheet,appearance.view,((UIView *)[appearance valueForKey:@"panel"]).layer.animationKeys);
     Check(closeHit==close||[closeHit isDescendantOfView:close],[L stringByAppendingString:@" physical sheet hit-test reaches close button"]);
 
     Check([sheet isKindOfClass:UIVisualEffectView.class]&&((UIVisualEffectView *)sheet).effect!=nil,[L stringByAppendingString:@" real appearance sheet uses live glass material"]);
@@ -366,12 +367,15 @@ static void RunTests(UIWindow *w){
     NSArray *actions=[download actionsForTarget:appearance forControlEvent:UIControlEventTouchUpInside];
     Check([actions containsObject:@"changeToolIcon:"]&&download.tag==1221,[L stringByAppendingString:@" custom image row retains original native picker action and download tag"]);
     for(NSString *identifier in @[@"appearance.downloadImage",@"appearance.viewImage"]){
-        UIButton *button=(id)Find(appearance.view,identifier);[button sendActionsForControlEvents:UIControlEventTouchUpInside];Spin(.6);
+        UIButton *button=(id)Find(appearance.view,identifier);Log(@"ICON before %@ button=%@ tag=%ld presenting=%@ presented=%@",identifier,button,(long)button.tag,appearance.presentingViewController,appearance.presentedViewController);[button sendActionsForControlEvents:UIControlEventTouchUpInside];Spin(.8);
         UIAlertController *menu=(id)appearance.presentedViewController;
         BOOL original=[menu isKindOfClass:UIAlertController.class]&&menu.actions.count==4;
         NSString *expected=[identifier isEqualToString:@"appearance.downloadImage"]?@"Joker · أيقونة التنزيل":@"Joker · أيقونة العين";
+        Log(@"ICON after %@ menu=%@ title=%@ actions=%lu expected=%@",identifier,menu,menu.title,(unsigned long)menu.actions.count,expected);
         Check(original&&[menu.title isEqualToString:expected],[L stringByAppendingFormat:@" %@ opens original photo/file/reset picker menu",identifier]);
-        [appearance dismissViewControllerAnimated:NO completion:nil];Spin(.3);
+        __block BOOL dismissed=NO;[menu dismissViewControllerAnimated:NO completion:^{dismissed=YES;}];
+        for(NSUInteger wait=0;wait<40&&!dismissed;wait++)Spin(.05);
+        Check(dismissed&&appearance.presentedViewController==nil,[L stringByAppendingFormat:@" %@ picker dismissal completes before next action",identifier]);
     }
     [appearance dismissViewControllerAnimated:NO completion:nil];Spin(.2);
     SetMode(0);SetBg(0);
