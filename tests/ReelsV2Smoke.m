@@ -124,7 +124,10 @@ static UIView *BuildCell(CGFloat W,CGFloat H,NSUInteger index){
     // Native right rail with avatar, like, comment, save, share and music disc.
     TTKFeedRightInteractionStackView *rail=[[TTKFeedRightInteractionStackView alloc] initWithFrame:CGRectMake(W-64,H-83-470,60,450)];
     [cell addSubview:rail];
-    UIImageView *avatar=[[UIImageView alloc] initWithImage:Bundled(@"reelsv2-cover.jpg")];avatar.frame=CGRectMake(6,0,48,48);avatar.layer.cornerRadius=24;avatar.clipsToBounds=YES;avatar.layer.borderWidth=1.5;avatar.layer.borderColor=UIColor.whiteColor.CGColor;[rail addSubview:avatar];
+    UIControl *avatarHost=[[UIControl alloc] initWithFrame:CGRectMake(6,0,48,48)];
+    objc_setAssociatedObject(avatarHost,"fixture.id",@"creator",OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [avatarHost addTarget:gRecorder action:@selector(tap:) forControlEvents:UIControlEventTouchUpInside];[rail addSubview:avatarHost];
+    UIImageView *avatar=[[UIImageView alloc] initWithImage:Bundled(@"reelsv2-cover.jpg")];avatar.frame=CGRectMake(0,0,48,48);avatar.layer.cornerRadius=24;avatar.clipsToBounds=YES;avatar.layer.borderWidth=1.5;avatar.layer.borderColor=UIColor.whiteColor.CGColor;[avatarHost addSubview:avatar];
     UIView *plus=[[UIView alloc] initWithFrame:CGRectMake(20,40,20,20)];plus.backgroundColor=[UIColor colorWithRed:1 green:.17 blue:.33 alpha:1];plus.layer.cornerRadius=10;[rail addSubview:plus];
     NSArray *names=@[@"icon_home_like",@"icon_comment",@"icon_collect",@"icon_share"],*symbols=@[@"heart.fill",@"ellipsis.message.fill",@"bookmark.fill",@"arrowshape.turn.up.right.fill"],*counts=@[@"85.8K",@"161",@"1631",@"9228"],*kinds=@[@"like",@"comment",@"save",@"share"];
     for(NSUInteger i=0;i<4;i++){
@@ -215,6 +218,13 @@ static void RunTests(UIWindow *w){
     Check(autoSwitch&&!autoSwitch.hidden&&creator&&!creator.hidden,[L stringByAppendingString:@" visible auto-scroll switch and creator avatar"]);
     Check(CGRectGetMaxY(WR(Find(root,@"reelsv2.autoPanel")))<CGRectGetMinY(WR(creator))&&fabs(CGRectGetMidX(WR(autoSwitch))-CGRectGetMidX(WR(creator)))<2,[L stringByAppendingString:@" small switch directly above creator on native rail side"]);
     Check([autoSwitch.accessibilityLabel isEqualToString:gRTL?@"تمرير تلقائي":@"Auto-scroll"],[L stringByAppendingString:@" switch label localized"]);
+    UIView *creatorHit=[w hitTest:CGPointMake(CGRectGetMidX(WR(creator)),CGRectGetMidY(WR(creator))) withEvent:nil];
+    Check(creatorHit==creator,[L stringByAppendingString:@" physical hit-test reaches creator proxy"]);
+    [gTaps removeAllObjects];[(UIControl *)creatorHit sendActionsForControlEvents:UIControlEventTouchUpInside];
+    Check([gTaps.lastObject isEqualToString:@"creator"],[L stringByAppendingString:@" noninteractive avatar image forwards to native actionable parent"]);
+    UIView *switchHit=[w hitTest:CGPointMake(CGRectGetMidX(WR(autoSwitch)),CGRectGetMidY(WR(autoSwitch))) withEvent:nil];
+    BOOL switchReachable=NO;for(UIView *v=switchHit;v;v=v.superview)if(v==autoSwitch)switchReachable=YES;
+    Check(switchReachable,[L stringByAppendingString:@" physical hit-test reaches auto-scroll switch"]);
     AWENewFeedTableViewController *nativeFeed=[AWENewFeedTableViewController new];nativeFeed.view=root;
     AWEPlayVideoPlayerController *nativePlayer=[AWEPlayVideoPlayerController new];nativePlayer.container=[FixturePlayerContainer new];nativePlayer.container.parentViewController=nativeFeed;
     autoSwitch.on=NO;[autoSwitch sendActionsForControlEvents:UIControlEventValueChanged];
@@ -281,6 +291,9 @@ static void RunTests(UIWindow *w){
             case 3:ok=dockV.alpha==0&&t.ty>0&&railV.alpha==0&&rt.tx>0;what=@"Hide: bar slides down, rail slides out";break;
             case 4:ok=fabs(dockV.alpha-.3)<.01&&fabs(railV.alpha-.3)<.01&&CGAffineTransformIsIdentity(t);what=@"Transparent: alpha 0.3 while scrolling";break;}
         Check(ok,[NSString stringWithFormat:@"%@ mode %ld %@",L,(long)m,what]);
+        UIView *autoPanel=Find(root,@"reelsv2.autoPanel");creator=Find(root,@"reelsv2.creator");
+        Check(fabs(autoPanel.alpha-railV.alpha)<.01&&fabs(creator.alpha-railV.alpha)<.01&&CGAffineTransformEqualToTransform(autoPanel.transform,rt)&&CGAffineTransformEqualToTransform(creator.transform,rt),[NSString stringWithFormat:@"%@ mode %ld includes switch and creator",L,(long)m]);
+        if(m==3)Check(!autoPanel.userInteractionEnabled&&!creator.userInteractionEnabled,[L stringByAppendingString:@" hidden auto-scroll and creator cannot take touches"]);
         StopScroll();Spin(.9);
         BOOL back=CGAffineTransformIsIdentity(dockV.transform)&&dockV.alpha==1&&fabs(dockV.bounds.size.width-dock.size.width)<1;
         if(m==3){Check(!back,[L stringByAppendingString:@" mode 3 Hide stays hidden after scrolling stops"]);gFeed.fakeDragging=YES;ScrollEvents(3,-2);StopScroll();Spin(.8);back=CGAffineTransformIsIdentity(dockV.transform)&&dockV.alpha==1;Check(back,[L stringByAppendingString:@" mode 3 Hide returns on scroll up"]);}

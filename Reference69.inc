@@ -601,6 +601,11 @@ static void RR69ApplyMotion(RR69State *s){
     if(c&&m==RR69ScrollHide){dockT=CGAffineTransformMakeTranslation(0,H-CGRectGetMinY(s.fullDock)+8);railT=CGAffineTransformMakeTranslation(W-(s.rail.center.x-s.rail.bounds.size.width/2)+8,0);dockA=0;railA=0;}
     if(c&&m==RR69ScrollFade){dockA=.3;railA=.3;}
     s.dock.transform=dockT;s.rail.transform=railT;s.dock.alpha=dockA;s.rail.alpha=railA;
+    for(UIView *extra in @[s.creator,s.autoPanel]){
+        extra.transform=railT;extra.alpha=railA;
+        extra.userInteractionEnabled=!(c&&m==RR69ScrollHide);
+        extra.accessibilityElementsHidden=c&&m==RR69ScrollHide;
+    }
     BOOL circle=m==RR69ScrollCircle&&c;
     s.circleButton.alpha=circle?1:0;s.circleButton.userInteractionEnabled=circle;s.circleButton.accessibilityElementsHidden=!circle;
     s.selection.alpha=circle?0:1;
@@ -830,6 +835,15 @@ static UIView *RR69Creator(UIView *rail,NSUInteger depth){
     if([rail isKindOfClass:UIImageView.class]&&rail.bounds.size.width>=32&&rail.bounds.size.width<=80&&rail.layer.cornerRadius>=rail.bounds.size.width*.4)return rail;
     return nil;
 }
+static UIView *RR69CreatorAction(UIView *image,UIView *rail){
+    for(UIView *v=image;v&&v!=rail;v=v.superview){
+        if(!v.userInteractionEnabled)continue;
+        if(RR69TakesActions(v))return v;
+        for(UIGestureRecognizer *g in v.gestureRecognizers)
+            if(g.enabled&&[g isKindOfClass:UITapGestureRecognizer.class])return v;
+    }
+    return nil;
+}
 static void RR69ClearCaption(RR69State *s,UIView *rail,UIView *host,CGRect railRect){
     if(!rail||CGRectIsEmpty(railRect))return;
     CGFloat W=host.bounds.size.width,H=host.bounds.size.height,limit=CGRectGetMinX(railRect)-8*RR69K(s);
@@ -904,7 +918,7 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
         if(CGRectGetMidX(nr)<W*.25)cx=30*k;else if(CGRectGetMidX(nr)>W*.75)cx=W-30*k;}
     CGFloat creatorY=railTop-67*k;
     RR69Place(s.creator,CGRectMake(cx-22*k,creatorY,44*k,44*k));
-    RR69Bind(s,s.creator,creator,NO);s.creator.hidden=!s.feed||!creator;
+    RR69Bind(s,s.creator,RR69CreatorAction(creator,rail),NO);s.creator.hidden=!s.feed||!creator;
     [s.creator setIconImage:RR69FirstImage(creator,0)];s.creator.iconSize=40*k;
     s.creator.accessibilityLabel=RR69Text(@"Creator profile",@"الملف الشخصي للمنشئ");
     RR69Place(s.autoPanel,CGRectMake(cx-32*k,creatorY-64*k,64*k,60*k));
