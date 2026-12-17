@@ -246,6 +246,7 @@ static void RunTests(UIWindow *w){
     CGFloat lastX=-1;BOOL ordered=YES;for(NSString *i in ids){UIView *t=Find(root,[@"reelsv2." stringByAppendingString:i]);CGFloat x=CGRectGetMidX(WR(t));if(!t||x<=lastX)ordered=NO;lastX=x;}
     Check(ordered,[L stringByAppendingString:@" bar order physical LTR: Home, Friends, Create, Inbox, Profile"]);
     UIView *like=Find(root,@"reelsv2.like");Check(CGRectGetMidX(WR(like))>W*.85,[NSString stringWithFormat:@"%@ side rail on the right (like midX=%.0f)",L,CGRectGetMidX(WR(like))]);
+    Check(fabs(CGRectGetMidX(WR(Find(root,@"reelsv2.creator")))-CGRectGetMidX(WR(like)))<1&&fabs(CGRectGetMidX(WR(Find(root,@"reelsv2.autoPanel")))-CGRectGetMidX(WR(like)))<1,[L stringByAppendingString:@" creator, switch, and Like share one visible action rail"]);
     CGRect dock=WR(Find(root,@"reelsv2.dock"));
     Check(fabs(dock.size.width-(W-44*W/430))<1&&fabs(dock.size.height-60*W/430)<1&&fabs(dock.origin.x-22*W/430)<1,[NSString stringWithFormat:@"%@ bar geometry %.0fx%.0f at x=%.0f",L,dock.size.width,dock.size.height,dock.origin.x]);
     Check(CGRectGetMinX(WR(Find(root,@"reelsv2.header.create")))<CGRectGetMinX(WR(Find(root,@"reelsv2.header.search"))),[L stringByAppendingString:@" header + on the left, search on the right"]);

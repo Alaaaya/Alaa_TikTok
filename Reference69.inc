@@ -911,11 +911,10 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     RR69Place(s.gradient,CGRectMake(0,H-111*k,W,111*k));s.gradient.hidden=!s.feed;
     CGFloat railTop=H-(932-445)*k;
     CGRect railRect=CGRectMake(385*k,railTop,29*k,375*k);RR69Place(s.rail,railRect);s.rail.hidden=!s.feed;
-    // Native rail side is authoritative in both languages; no language-based
-    // mirroring assumption. Keep the switch immediately above the creator.
+    // Follow the actual visible Reels action rail, not a language heuristic or
+    // the masked original rail (which TikTok may mirror behind this layout).
+    // Creator, switch, and action buttons must remain one physical column.
     UIView *creator=RR69Creator(rail,0);CGFloat cx=CGRectGetMidX(railRect);
-    if(rail){CGRect nr=[rail convertRect:rail.bounds toView:host];
-        if(CGRectGetMidX(nr)<W*.25)cx=30*k;else if(CGRectGetMidX(nr)>W*.75)cx=W-30*k;}
     CGFloat creatorY=railTop-67*k;
     RR69Place(s.creator,CGRectMake(cx-22*k,creatorY,44*k,44*k));
     RR69Bind(s,s.creator,RR69CreatorAction(creator,rail),NO);s.creator.hidden=!s.feed||!creator;
