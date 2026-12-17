@@ -210,9 +210,13 @@ static void Ready(NSString *name){
 }
 
 #pragma mark - Assertions (after build only)
-static UISegmentedControl *AppearancePicker(void){
+static UIViewController *AppearanceController(void){
     UIViewController *settings=[NSClassFromString(@"TTGSettingsController") new];[settings loadViewIfNeeded];
     ((void(*)(id,SEL,NSInteger,BOOL))objc_msgSend)(settings,NSSelectorFromString(@"showCategory:animated:"),4,NO);
+    return settings;
+}
+static UISegmentedControl *AppearancePicker(void){
+    UIViewController *settings=AppearanceController();
     NSMutableArray *queue=[NSMutableArray arrayWithObject:settings.view];
     while(queue.count){UIView *v=queue.lastObject;[queue removeLastObject];
         if([v isKindOfClass:UISegmentedControl.class]&&[v.accessibilityLabel isEqualToString:@"نمط الواجهة"])return (id)v;
@@ -334,6 +338,21 @@ static void RunTests(UIWindow *w){
     bg.selectedSegmentIndex=1;[bg sendActionsForControlEvents:UIControlEventValueChanged];
     Check([NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.barBackground"]==1,[L stringByAppendingString:@" background option persists"]);
     SetMode(0);SetBg(0);
+    UIViewController *appearance=AppearanceController();UIView *sheet=Find(appearance.view,@"appearance.sheet");
+    Check([sheet isKindOfClass:UIVisualEffectView.class]&&((UIVisualEffectView *)sheet).effect!=nil,[L stringByAppendingString:@" real appearance sheet uses live glass material"]);
+    UISegmentedControl *appearanceScroll=(id)Find(appearance.view,@"reference69.scrollMode"),*appearanceBg=(id)Find(appearance.view,@"reference69.barBackground");
+    Check(appearanceScroll.numberOfSegments==5&&appearanceBg.numberOfSegments==2,[L stringByAppendingString:@" redesigned appearance keeps scroll and background options"]);
+    appearanceScroll.selectedSegmentIndex=4;[appearanceScroll sendActionsForControlEvents:UIControlEventValueChanged];
+    appearanceBg.selectedSegmentIndex=1;[appearanceBg sendActionsForControlEvents:UIControlEventValueChanged];
+    Check([NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.scrollMode"]==4&&[NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.barBackground"]==1,[L stringByAppendingString:@" redesigned material pickers preserve callbacks"]);
+    UISwitch *autoToggle=(id)Find(appearance.view,@"appearance.autoScroll");autoToggle.on=YES;[autoToggle sendActionsForControlEvents:UIControlEventValueChanged];
+    Check(autoToggle&&[NSUserDefaults.standardUserDefaults boolForKey:@"tt.extra.autoScroll"],[L stringByAppendingString:@" appearance auto-scroll toggle persists existing native pipeline setting"]);
+    autoToggle.on=NO;[autoToggle sendActionsForControlEvents:UIControlEventValueChanged];
+    Check(Find(appearance.view,@"appearance.downloadImage")&&Find(appearance.view,@"appearance.viewImage"),[L stringByAppendingString:@" grouped image buttons preserve both icon import entry points"]);
+    UIButton *more=(id)Find(appearance.view,@"appearance.more");[more sendActionsForControlEvents:UIControlEventTouchUpInside];
+    UIStackView *advanced=[appearance valueForKey:@"appearanceAdvanced"];
+    Check(advanced&&!advanced.hidden&&advanced.arrangedSubviews.count>5,[L stringByAppendingString:@" all legacy appearance settings remain accessible"]);
+    SetMode(0);SetBg(0);
 }
 
 #pragma mark - States for screenshots
@@ -344,9 +363,9 @@ static void RunState(UIWindow *w){
     [NSUserDefaults.standardUserDefaults setBool:[gState isEqualToString:@"auto-on"] forKey:@"tt.extra.autoScroll"];
     gFeed.contentOffset=CGPointZero;Apply(w);Spin(.6);Apply(w);
     if([gState isEqualToString:@"settings"]){
-        UIViewController *vc=[UIViewController new];vc.view.backgroundColor=UIColor.systemBackgroundColor;vc.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
-        Class header=NSClassFromString(@"RR69SettingsHeader");UIView *h=[[header alloc] initWithFrame:CGRectMake(0,w.safeAreaInsets.top+40,w.bounds.size.width,268)];
-        [vc.view addSubview:h];w.rootViewController=vc;Spin(.6);
+        UIViewController *settings=AppearanceController();settings.modalPresentationStyle=UIModalPresentationOverFullScreen;
+        [w.rootViewController presentViewController:settings animated:NO completion:nil];Spin(1);
+        [settings.view setNeedsLayout];[settings.view layoutIfNeeded];Spin(.3);
     }
     if([gState hasPrefix:@"scroll"]){
         // Keep a continuous downward drag going so the scrolling state is on screen.

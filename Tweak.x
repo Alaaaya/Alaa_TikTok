@@ -1487,10 +1487,11 @@ static void TTJokerPhysicalFrame(UIView *view,CGRect frame) {
 - (void)layoutSubviews {[super layoutSubviews];TTJokerForceLTR(self);}
 @end
 @interface TTJokerLabel : UILabel
+@property(nonatomic) BOOL appearanceCentered;
 @end
 @implementation TTJokerLabel
-- (NSTextAlignment)textAlignment {return NSTextAlignmentLeft;}
-- (void)setTextAlignment:(NSTextAlignment)value {[super setTextAlignment:NSTextAlignmentLeft];}
+- (NSTextAlignment)textAlignment {return self.appearanceCentered?NSTextAlignmentCenter:NSTextAlignmentLeft;}
+- (void)setTextAlignment:(NSTextAlignment)value {[super setTextAlignment:self.appearanceCentered?NSTextAlignmentCenter:NSTextAlignmentLeft];}
 - (void)setSemanticContentAttribute:(UISemanticContentAttribute)value {[super setSemanticContentAttribute:UISemanticContentAttributeForceLeftToRight];}
 - (UISemanticContentAttribute)semanticContentAttribute {return UISemanticContentAttributeForceLeftToRight;}
 @end
@@ -1544,7 +1545,7 @@ static void TTJokerPhysicalFrame(UIView *view,CGRect frame) {
 @end
 @interface TTJokerHeader : UIView
 @property(nonatomic,weak) UIView *back,*titleView,*subtitleView,*closeView;
-@property(nonatomic) BOOL home;
+@property(nonatomic) BOOL home,appearance;
 @end
 @implementation TTJokerHeader
 - (void)setSemanticContentAttribute:(UISemanticContentAttribute)value {[super setSemanticContentAttribute:UISemanticContentAttributeForceLeftToRight];}
@@ -1553,6 +1554,12 @@ static void TTJokerPhysicalFrame(UIView *view,CGRect frame) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat hw=self.bounds.size.width,tx=self.home?0:36;
+    if(self.appearance){
+        TTJokerPhysicalFrame(self.closeView,CGRectMake(0,8,42,42));
+        TTJokerPhysicalFrame(self.titleView,CGRectMake(50,6,MAX(0,hw-100),46));
+        self.subtitleView.hidden=YES;self.back.hidden=YES;
+        return;
+    }
     TTJokerPhysicalFrame(self.back,CGRectMake(0,9,32,44));
     TTJokerPhysicalFrame(self.titleView,CGRectMake(tx,5,MAX(0,hw-tx-38),27));
     TTJokerPhysicalFrame(self.subtitleView,CGRectMake(tx,33,MAX(0,hw-tx-38),18));
@@ -1563,13 +1570,60 @@ static UIVisualEffect *TTJokerGlass(void) {
     // Stable dense live backdrop blur; clear native glass was unreadable over video.
     return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
 }
+// Appearance-only material controls. Physical placement stays stable under host RTL swizzles.
+@interface TTAppearanceLabel:UILabel @end
+@implementation TTAppearanceLabel
+- (NSTextAlignment)textAlignment{return NSTextAlignmentRight;}
+- (void)setTextAlignment:(NSTextAlignment)a{[super setTextAlignment:NSTextAlignmentRight];}
+@end
+@interface TTAppearanceRow:UIControl
+@property(nonatomic,strong) UILabel *caption;
+@property(nonatomic,strong) UIView *accessory,*glyph;
+@end
+@implementation TTAppearanceRow
+- (void)layoutSubviews{
+    [super layoutSubviews];CGFloat w=self.bounds.size.width,h=self.bounds.size.height;
+    CGSize size=[self.accessory sizeThatFits:CGSizeZero];if(size.width<20)size=CGSizeMake(22,22);
+    TTJokerPhysicalFrame(self.accessory,CGRectMake(16,(h-size.height)/2,size.width,size.height));
+    CGFloat end=w-18;
+    if(self.glyph){TTJokerPhysicalFrame(self.glyph,CGRectMake(w-54,(h-38)/2,38,38));end=w-66;}
+    TTJokerPhysicalFrame(self.caption,CGRectMake(28+size.width,0,MAX(0,end-40-size.width),h));
+}
+@end
+@interface TTAppearanceIconButton:UIButton
+@property(nonatomic,strong) UILabel *caption;
+@property(nonatomic,strong) UIImageView *toolImage,*chevron;
+@property(nonatomic,strong) UIView *iconDisc;
+@end
+@implementation TTAppearanceIconButton
+- (void)layoutSubviews{
+    [super layoutSubviews];CGFloat w=self.bounds.size.width,h=self.bounds.size.height;
+    TTJokerPhysicalFrame(self.iconDisc,CGRectMake(w-56,(h-38)/2,38,38));
+    TTJokerPhysicalFrame(self.toolImage,CGRectMake(9,9,20,20));
+    TTJokerPhysicalFrame(self.caption,CGRectMake(42,0,MAX(0,w-110),h));
+    TTJokerPhysicalFrame(self.chevron,CGRectMake(18,(h-16)/2,10,16));
+}
+@end
+static UIStackView *TTAppearanceGroup(NSArray<UIView *> *rows){
+    UIStackView *group=[UIStackView new];group.axis=UILayoutConstraintAxisVertical;group.spacing=0;
+    group.layer.cornerRadius=23;group.layer.cornerCurve=kCACornerCurveContinuous;group.clipsToBounds=YES;
+    group.layer.borderWidth=.5;group.layer.borderColor=[UIColor colorWithWhite:1 alpha:.18].CGColor;
+    UIVisualEffectView *material=[[UIVisualEffectView alloc] initWithEffect:RR69GlassEffect(NO,NO)];
+    material.userInteractionEnabled=NO;material.translatesAutoresizingMaskIntoConstraints=NO;
+    material.contentView.backgroundColor=[UIColor colorWithWhite:1 alpha:.045];[group insertSubview:material atIndex:0];
+    [NSLayoutConstraint activateConstraints:@[[material.leadingAnchor constraintEqualToAnchor:group.leadingAnchor],[material.trailingAnchor constraintEqualToAnchor:group.trailingAnchor],[material.topAnchor constraintEqualToAnchor:group.topAnchor],[material.bottomAnchor constraintEqualToAnchor:group.bottomAnchor]]];
+    for(UIView *row in rows){if(group.arrangedSubviews.count){UIView *line=[UIView new];line.backgroundColor=[UIColor colorWithWhite:1 alpha:.12];[line.heightAnchor constraintEqualToConstant:.5].active=YES;[group addArrangedSubview:line];}[group addArrangedSubview:row];}
+    return group;
+}
+
 // A custom, real-material sheet; no action-sheet emoji or developer-copy action.
 @interface TTGSettingsController : UIViewController <UIColorPickerViewControllerDelegate>
 @property(nonatomic, weak) UITabBar *bar;
 @property(nonatomic, strong) UIVisualEffectView *panel;
 @property(nonatomic, strong) UIView *shade;
 @property(nonatomic, strong) UIStackView *stack;
-@property(nonatomic, strong) NSLayoutConstraint *panelHeight;
+@property(nonatomic, strong) NSLayoutConstraint *panelHeight,*panelWidth;
+@property(nonatomic,strong) UIStackView *appearanceAdvanced;
 @property(nonatomic, strong) NSLayoutConstraint *panelCenter;
 @property(nonatomic, strong) UIButton *backButton;
 @property(nonatomic, strong) UILabel *pageTitle;
@@ -1692,15 +1746,15 @@ static UIVisualEffect *TTJokerGlass(void) {
     return row;
 }
 - (UIButton *)iconRow:(NSString *)title tag:(NSInteger)tag {
-    UIButton *row=[UIButton buttonWithType:UIButtonTypeSystem];row.tag=tag;
-    row.backgroundColor=[UIColor colorWithWhite:1 alpha:.08];row.layer.cornerRadius=18;
-    row.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeft;row.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
-    [row setTitle:[@"  " stringByAppendingString:title] forState:UIControlStateNormal];
-    [row setImage:TTToolGlyph(tag,tag==1221?@"arrow.down.circle":@"eye") forState:UIControlStateNormal];
-    row.imageView.contentMode=UIViewContentModeScaleAspectFit;row.tintColor=UIColor.whiteColor;
-    row.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
-    [row.heightAnchor constraintEqualToConstant:58].active=YES;
-    row.accessibilityLabel=title;row.accessibilityHint=@"اختيار صورة أو إعادة الافتراضي";
+    TTAppearanceIconButton *row=[TTAppearanceIconButton buttonWithType:UIButtonTypeCustom];row.tag=tag;
+    row.caption=[TTAppearanceLabel new];row.caption.text=tag==1221?RR69Text(@"Download button image",@"صورة زر التنزيل"):RR69Text(@"View button image",@"صورة زر المشاهدة");
+    row.caption.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];row.caption.textColor=UIColor.whiteColor;
+    row.iconDisc=[UIView new];row.iconDisc.backgroundColor=[UIColor colorWithWhite:1 alpha:.13];row.iconDisc.layer.cornerRadius=19;row.iconDisc.userInteractionEnabled=NO;
+    row.toolImage=[[UIImageView alloc] initWithImage:TTToolGlyph(tag,tag==1221?@"arrow.down":@"eye")];row.toolImage.contentMode=UIViewContentModeScaleAspectFit;row.toolImage.tintColor=UIColor.whiteColor;[row.iconDisc addSubview:row.toolImage];
+    row.chevron=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.left"]];row.chevron.tintColor=[UIColor colorWithWhite:1 alpha:.55];
+    [row addSubview:row.caption];[row addSubview:row.iconDisc];[row addSubview:row.chevron];
+    [row.heightAnchor constraintEqualToConstant:62].active=YES;
+    row.accessibilityLabel=row.caption.text;row.accessibilityIdentifier=tag==1221?@"appearance.downloadImage":@"appearance.viewImage";row.accessibilityHint=@"اختيار صورة أو إعادة الافتراضي";
     [row addTarget:self action:@selector(changeToolIcon:) forControlEvents:UIControlEventTouchUpInside];return row;
 }
 - (void)changeToolIcon:(UIButton *)sender {
@@ -1742,6 +1796,61 @@ static UIVisualEffect *TTJokerGlass(void) {
 }
 - (void)releaseTile:(UIButton *)tile {
     [UIView animateWithDuration:.4 delay:0 usingSpringWithDamping:.64 initialSpringVelocity:.4 options:UIViewAnimationOptionBeginFromCurrentState animations:^{tile.alpha=1;tile.transform=CGAffineTransformIdentity;} completion:nil];
+}
+- (void)appearanceMore:(UIButton *)button{
+    self.appearanceAdvanced.hidden=!self.appearanceAdvanced.hidden;
+    [button setTitle:self.appearanceAdvanced.hidden?RR69Text(@"More appearance settings",@"إعدادات المظهر الإضافية"):RR69Text(@"Hide extra settings",@"إخفاء الإعدادات الإضافية") forState:UIControlStateNormal];
+    [self.view setNeedsLayout];
+}
+- (void)appearanceSection:(NSString *)title control:(UISegmentedControl *)control{
+    TTAppearanceLabel *label=[TTAppearanceLabel new];label.text=title;label.textColor=[UIColor colorWithWhite:1 alpha:.82];label.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [self.stack addArrangedSubview:label];[self.stack setCustomSpacing:9 afterView:label];
+    [control removeFromSuperview];for(NSLayoutConstraint *c in control.constraints.copy)if(c.firstAttribute==NSLayoutAttributeHeight)[control removeConstraint:c];
+    [control.heightAnchor constraintEqualToConstant:46].active=YES;
+    control.backgroundColor=[UIColor colorWithWhite:1 alpha:.08];control.selectedSegmentTintColor=[UIColor colorWithWhite:1 alpha:.32];control.layer.cornerRadius=23;control.layer.cornerCurve=kCACornerCurveContinuous;control.clipsToBounds=YES;
+    control.apportionsSegmentWidthsByContent=NO;
+    [control setTitleTextAttributes:@{NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:.75],NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
+    [control setTitleTextAttributes:@{NSForegroundColorAttributeName:UIColor.whiteColor,NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]} forState:UIControlStateSelected];
+    [self.stack addArrangedSubview:control];[self.stack setCustomSpacing:20 afterView:control];
+}
+- (TTAppearanceRow *)appearanceToggle:(NSString *)title key:(NSString *)key tag:(NSInteger)tag identifier:(NSString *)identifier{
+    TTAppearanceRow *row=[TTAppearanceRow new];
+    TTAppearanceLabel *label=[TTAppearanceLabel new];label.text=title;label.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];label.textColor=UIColor.whiteColor;row.caption=label;
+    UISwitch *toggle=[TTJokerSwitch new];toggle.tag=tag;toggle.on=PB(key,tag==0);toggle.onTintColor=[UIColor colorWithRed:.30 green:.83 blue:.48 alpha:1];toggle.accessibilityLabel=title;toggle.accessibilityIdentifier=identifier;
+    [toggle addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];row.accessory=toggle;[row addSubview:label];[row addSubview:toggle];
+    [row.heightAnchor constraintEqualToConstant:60].active=YES;return row;
+}
+- (void)rebuildAppearance{
+    NSArray *legacy=self.stack.arrangedSubviews.copy;
+    UISegmentedControl *style=nil;RR69SettingsHeader *oldHeader=nil;NSMutableArray *icons=[NSMutableArray new];
+    for(UIView *view in legacy){
+        if([view isKindOfClass:UISegmentedControl.class]&&[view.accessibilityLabel isEqualToString:@"نمط الواجهة"])style=(id)view;
+        if([view isKindOfClass:RR69SettingsHeader.class])oldHeader=(id)view;
+        if([view isKindOfClass:TTAppearanceIconButton.class])[icons addObject:view];
+        [self.stack removeArrangedSubview:view];[view removeFromSuperview];
+    }
+    self.stack.spacing=9;
+    [self appearanceSection:RR69Text(@"Interface style",@"نمط الواجهة") control:style];
+    [self appearanceSection:RR69Text(@"Scroll behavior",@"سلوك التمرير") control:oldHeader.scrollPicker];
+    [self appearanceSection:RR69Text(@"Bar background",@"خلفية الشريط") control:oldHeader.backgroundPicker];
+    // Reused native settings controls retain their original target/actions and values.
+    objc_setAssociatedObject(self.stack,"appearance.settings.owner",oldHeader,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIStackView *toggles=TTAppearanceGroup(@[[self appearanceToggle:RR69Text(@"Glass bar",@"الشريط الزجاجي") key:kPrefEnabled tag:0 identifier:@"appearance.glassBar"],[self appearanceToggle:RR69Text(@"Auto-scroll",@"تمرير تلقائي") key:@"tt.extra.autoScroll" tag:203 identifier:@"appearance.autoScroll"]]);
+    toggles.accessibilityIdentifier=@"appearance.toggles";[self.stack addArrangedSubview:toggles];[self.stack setCustomSpacing:17 afterView:toggles];
+    UIStackView *art=TTAppearanceGroup(icons);art.accessibilityIdentifier=@"appearance.images";[self.stack addArrangedSubview:art];[self.stack setCustomSpacing:16 afterView:art];
+    UIButton *more=[UIButton buttonWithType:UIButtonTypeSystem];more.accessibilityIdentifier=@"appearance.more";more.tintColor=[UIColor colorWithWhite:1 alpha:.65];more.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightMedium];[more setTitle:RR69Text(@"More appearance settings",@"إعدادات المظهر الإضافية") forState:UIControlStateNormal];[more addTarget:self action:@selector(appearanceMore:) forControlEvents:UIControlEventTouchUpInside];[more.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;[self.stack addArrangedSubview:more];
+    self.appearanceAdvanced=[UIStackView new];self.appearanceAdvanced.axis=UILayoutConstraintAxisVertical;self.appearanceAdvanced.spacing=9;
+    for(UIView *view in legacy){
+        if(view==style||[icons containsObject:view])continue;
+        if(view==oldHeader)continue;
+        if([view isKindOfClass:TTJokerRow.class]&&((TTJokerRow *)view).toggle.tag==0)continue;
+        if([view isKindOfClass:UILabel.class]&&[((UILabel *)view).text isEqualToString:@"نمط الواجهة"])continue;
+        [self.appearanceAdvanced addArrangedSubview:view];
+    }
+    // Keep the separate legacy Reels enable switch accessible without duplicating primary controls.
+    UILabel *reels=[UILabel new];reels.text=oldHeader.toggle.accessibilityLabel;reels.textColor=UIColor.whiteColor;reels.font=[UIFont systemFontOfSize:13];
+    UIStackView *enable=[UIStackView new];enable.axis=UILayoutConstraintAxisHorizontal;enable.spacing=10;[enable addArrangedSubview:reels];[oldHeader.toggle removeFromSuperview];[enable addArrangedSubview:oldHeader.toggle];[self.appearanceAdvanced addArrangedSubview:enable];
+    self.appearanceAdvanced.hidden=YES;[self.stack addArrangedSubview:self.appearanceAdvanced];
 }
 - (void)openCategory:(UIButton *)tile { [self showCategory:tile.tag animated:YES]; }
 - (void)goBack { [self showCategory:-1 animated:YES]; }
@@ -1928,9 +2037,23 @@ static UIVisualEffect *TTJokerGlass(void) {
 
         }
     }
+    if(category==4)[self rebuildAppearance];
+    else{self.stack.spacing=8;self.appearanceAdvanced=nil;objc_setAssociatedObject(self.stack,"appearance.settings.owner",nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    BOOL appearance=category==4;
+    ((TTJokerHeader *)self.pageHeader).appearance=appearance;
+    self.panel.effect=appearance?RR69GlassEffect(NO,NO):TTJokerGlass();
+    self.panel.contentView.backgroundColor=[UIColor colorWithWhite:0 alpha:appearance?.06:.40];
+    self.panel.accessibilityIdentifier=appearance?@"appearance.sheet":@"settings.sheet";
+    self.subtitle.hidden=appearance;
+    self.closeButton.backgroundColor=appearance?[UIColor colorWithWhite:1 alpha:.13]:UIColor.clearColor;
+    self.closeButton.layer.cornerRadius=21;
+    [self.closeButton setImage:[UIImage systemImageNamed:appearance?@"xmark":@"xmark.circle.fill"] forState:UIControlStateNormal];
+    self.pageTitle.text=appearance?RR69Text(@"Appearance",@"المظهر"):self.pageTitle.text;
+    ((TTJokerLabel *)self.pageTitle).appearanceCentered=appearance;self.pageTitle.textAlignment=appearance?NSTextAlignmentCenter:NSTextAlignmentLeft;
     [self.pageScroll setContentOffset:CGPointZero animated:NO];
     [self.view setNeedsLayout];[self.view layoutIfNeeded];
     [self forceLTR:self.view];
+    if(category==4)self.pageTitle.textAlignment=NSTextAlignmentCenter;
     if(!snapshot){UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification,self.pageTitle);return;}
     self.pageAnimating=YES;
     CGFloat offset=UIAccessibilityIsReduceMotionEnabled()?0:MIN(90,self.panel.bounds.size.width*.25);
@@ -2034,7 +2157,7 @@ static UIVisualEffect *TTJokerGlass(void) {
     height.priority = UILayoutPriorityDefaultHigh;
     self.panelHeight = height;
     NSLayoutConstraint *width = [self.panel.widthAnchor constraintEqualToAnchor:safe.widthAnchor multiplier:.70];
-    width.priority = UILayoutPriorityDefaultHigh;
+    width.priority = UILayoutPriorityDefaultHigh;self.panelWidth=width;
     self.panelCenter = [self.panel.centerYAnchor constraintEqualToAnchor:self.view.topAnchor constant:300];
     self.panelCenter.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
@@ -2066,6 +2189,9 @@ static UIVisualEffect *TTJokerGlass(void) {
     [super viewDidLayoutSubviews];
     if(!self.panelHeight)return;
     [self forceLTR:self.view];
+    BOOL appearance=self.category==4;
+    CGFloat ratio=appearance?.94:.70;
+    if(self.panelWidth&&fabs(self.panelWidth.multiplier-ratio)>.001){self.panelWidth.active=NO;self.panelWidth=[self.panel.widthAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor multiplier:ratio];self.panelWidth.priority=UILayoutPriorityDefaultHigh;self.panelWidth.active=YES;}
     ((TTJokerHeader *)self.pageHeader).home=self.category==-1;[self.pageHeader setNeedsLayout];[self.pageHeader layoutIfNeeded];
     self.pageTitle.textAlignment=NSTextAlignmentLeft;self.subtitle.textAlignment=NSTextAlignmentLeft;
     self.sheen.frame=self.panel.bounds;self.specular.frame=self.panel.bounds;self.edgeMask.frame=self.panel.bounds;
