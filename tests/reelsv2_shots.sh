@@ -48,21 +48,21 @@ PLIST
 codesign --force --sign - "$APP/After.dylib" "$APP/Before.dylib"
 codesign --force --sign - "$APP"
 # A 430x932-point iPhone (15 Pro Max class), newest iOS runtime.
-RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and x["platform"]=="iOS"];r.sort(key=lambda x:[int(p) for p in x["version"].split(".")]);print(r[-1]["identifier"])')
+RUNTIME=$(python3 tests/bounded_simctl.py 60 list runtimes -j | python3 -c 'import json,sys;r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and x["platform"]=="iOS"];r.sort(key=lambda x:[int(p) for p in x["version"].split(".")]);print(r[-1]["identifier"])')
 echo "Runtime: $RUNTIME"
 UDID=""
 for T in iPhone-16-Plus iPhone-15-Pro-Max iPhone-15-Plus iPhone-14-Pro-Max; do
-  UDID=$(xcrun simctl create "ReelsV2-$T" "com.apple.CoreSimulator.SimDeviceType.$T" "$RUNTIME" 2>/dev/null) && { echo "Device: $T"; break; } || UDID=""
+  UDID=$(python3 tests/bounded_simctl.py 60 create "ReelsV2-$T" "com.apple.CoreSimulator.SimDeviceType.$T" "$RUNTIME" 2>/dev/null) && { echo "Device: $T"; break; } || UDID=""
 done
 if [ -z "$UDID" ]; then
-  UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for v in d["devices"].values() for x in v if "iPhone" in x["name"]))'); echo "Device: fallback $UDID"
+  UDID=$(python3 tests/bounded_simctl.py 60 list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin);print(next(x["udid"] for v in d["devices"].values() for x in v if "iPhone" in x["name"]))'); echo "Device: fallback $UDID"
 fi
 python3 tests/bounded_simctl.py 120 boot "$UDID" || true
 python3 tests/bounded_simctl.py 480 bootstatus "$UDID" -b
-xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+python3 tests/bounded_simctl.py 60 status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
 python3 tests/bounded_simctl.py 180 install "$UDID" "$APP"
-xcrun simctl spawn "$UDID" defaults write com.apple.UIKit UIAnimationDragCoefficient -float 1 || true
-CONTAINER=$(xcrun simctl get_app_container "$UDID" test.alaa.reelsv2 data)
+python3 tests/bounded_simctl.py 60 spawn "$UDID" defaults write com.apple.UIKit UIAnimationDragCoefficient -float 1 || true
+CONTAINER=$(python3 tests/bounded_simctl.py 60 get_app_container "$UDID" test.alaa.reelsv2 data)
 langargs() { if [ "$1" = ar ]; then echo "-AppleLanguages (ar) -AppleLocale ar_SA"; else echo "-AppleLanguages (en) -AppleLocale en_US"; fi; }
 STATUS=0
 # Assertions: after build, English and Arabic.
@@ -73,19 +73,19 @@ done
 # The old build, same fixture: evidence of the original bugs (not a gate).
 shot() { # tweak lang state
   local name="$1-$2-$3"; rm -f "$CONTAINER/Documents/ready-$name"
-  xcrun simctl terminate "$UDID" test.alaa.reelsv2 >/dev/null 2>&1 || true
-  xcrun simctl launch "$UDID" test.alaa.reelsv2 --tweak "$1" --state "$3" $(langargs $2) >/dev/null
+  python3 tests/bounded_simctl.py 30 terminate "$UDID" test.alaa.reelsv2 >/dev/null 2>&1 || true
+  python3 tests/bounded_simctl.py 90 launch "$UDID" test.alaa.reelsv2 --tweak "$1" --state "$3" $(langargs $2) >/dev/null
   for i in $(seq 1 100); do [ -f "$CONTAINER/Documents/ready-$name" ] && break; sleep 0.2; done
-  if [ -f "$CONTAINER/Documents/ready-$name" ]; then xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 && echo "shot $name"; else echo "MISSING $name"; fi
+  if [ -f "$CONTAINER/Documents/ready-$name" ]; then python3 tests/bounded_simctl.py 60 io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 && echo "shot $name"; else echo "MISSING $name"; fi
 }
 for L in en ar; do
   for S in idle auto-on idle-solid scroll-default scroll-shrink scroll-single scroll-hide scroll-transparent settings; do shot after $L $S; done
   for S in idle scroll-shrink scroll-single; do shot before $L $S; done
 done
-xcrun simctl terminate "$UDID" test.alaa.reelsv2 >/dev/null 2>&1 || true
+python3 tests/bounded_simctl.py 30 terminate "$UDID" test.alaa.reelsv2 >/dev/null 2>&1 || true
 mkdir -p "$OUT/inprocess"; cp "$CONTAINER/Documents/shots/"*.png "$OUT/inprocess/" 2>/dev/null || true
 cp "$CONTAINER/Documents/joker_debug.txt" "$OUT/joker_debug.txt" 2>/dev/null || true
-xcrun simctl list devices | grep -i reelsv2 > "$OUT/device.txt" || true
+python3 tests/bounded_simctl.py 30 list devices | grep -i reelsv2 > "$OUT/device.txt" || true
 echo "$RUNTIME" >> "$OUT/device.txt"
 ls -la "$OUT"
 exit $STATUS

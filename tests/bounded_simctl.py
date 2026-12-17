@@ -6,7 +6,7 @@ import sys
 
 seconds = int(sys.argv[1])
 command = ["xcrun", "simctl", *sys.argv[2:]]
-print(f"simctl timeout={seconds}s command={command!r}", flush=True)
+print(f"simctl timeout={seconds}s command={command!r}", file=sys.stderr, flush=True)
 process = subprocess.Popen(command, start_new_session=True)
 try:
     sys.exit(process.wait(timeout=seconds))

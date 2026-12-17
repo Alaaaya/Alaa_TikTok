@@ -77,7 +77,9 @@ jobs:
           name: Alaa_TikTok
           path: out/
       - name: Reels v2 native routing, scroll modes and before/after screenshots
-        run: bash tests/reelsv2_shots.sh
+        run: |
+          mkdir -p settings-shots/reelsv2
+          bash tests/reelsv2_shots.sh 2>&1 | tee settings-shots/reelsv2/harness.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
