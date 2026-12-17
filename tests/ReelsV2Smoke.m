@@ -210,6 +210,15 @@ static void Ready(NSString *name){
 }
 
 #pragma mark - Assertions (after build only)
+static UISegmentedControl *AppearancePicker(void){
+    UIViewController *settings=[NSClassFromString(@"TTGSettingsController") new];[settings loadViewIfNeeded];
+    ((void(*)(id,SEL,NSInteger,BOOL))objc_msgSend)(settings,NSSelectorFromString(@"showCategory:animated:"),4,NO);
+    NSMutableArray *queue=[NSMutableArray arrayWithObject:settings.view];
+    while(queue.count){UIView *v=queue.lastObject;[queue removeLastObject];
+        if([v isKindOfClass:UISegmentedControl.class]&&[v.accessibilityLabel isEqualToString:@"نمط الواجهة"])return (id)v;
+        [queue addObjectsFromArray:v.subviews];
+    }return nil;
+}
 static void RunTests(UIWindow *w){
     UIView *root=w.rootViewController.view;CGFloat W=w.bounds.size.width,H=w.bounds.size.height;NSString *L=gRTL?@"AR":@"EN";
     SetMode(0);SetBg(0);Apply(w);
@@ -377,19 +386,20 @@ static void RunState(UIWindow *w){
         if(test){
             for(NSNumber *legacy in @[@1,@2]){
                 [d removeObjectForKey:@"tt.interface.pickerTikTokAlaaMigrated"];
-                [d setInteger:legacy.integerValue forKey:@"tt.interface.style"];Apply(w);
+                [d setInteger:legacy.integerValue forKey:@"tt.interface.style"];AppearancePicker();
                 Check([d integerForKey:@"tt.interface.style"]==0,@"legacy Instagram/Facebook preference migrates to TikTok");
             }
             [d removeObjectForKey:@"tt.interface.pickerTikTokAlaaMigrated"];
-            [d setInteger:3 forKey:@"tt.interface.style"];Apply(w);
+            [d setInteger:3 forKey:@"tt.interface.style"];AppearancePicker();
             Check([d integerForKey:@"tt.interface.style"]==3,@"saved Alaa preference survives migration");
-            id picker=[NSClassFromString(@"JKStylePicker") new];
-            UISegmentedControl *choices=[[UISegmentedControl alloc] initWithItems:@[@"TikTok",@"Alaa"]];
+            UISegmentedControl *choices=AppearancePicker();
+            Check(choices.numberOfSegments==2&&[[choices titleForSegmentAtIndex:0] isEqualToString:@"TikTok"]&&[[choices titleForSegmentAtIndex:1] isEqualToString:@"Alaa"],@"real appearance picker contains only TikTok and Alaa");
+            Check(choices.selectedSegmentIndex==1,@"saved Alaa renders selected second segment");
             choices.selectedSegmentIndex=1;
-            ((void(*)(id,SEL,id))objc_msgSend)(picker,NSSelectorFromString(@"changed:"),choices);
+            [choices sendActionsForControlEvents:UIControlEventValueChanged];
             Check([d integerForKey:@"tt.interface.style"]==3,@"Alaa picker index one retains style value three");
             choices.selectedSegmentIndex=0;
-            ((void(*)(id,SEL,id))objc_msgSend)(picker,NSSelectorFromString(@"changed:"),choices);
+            [choices sendActionsForControlEvents:UIControlEventValueChanged];
             Check([d integerForKey:@"tt.interface.style"]==0,@"TikTok picker index zero selects native style");
             [d setInteger:1 forKey:@"tt.interface.style"];Apply(w);Spin(.3);
             RunTests(w);
