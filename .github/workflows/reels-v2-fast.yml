@@ -45,20 +45,17 @@ jobs:
           python3 tests/check_reference69_scroll.py
       - name: Tools
         run: |
-          # The runner image can link OpenSSL 1.1 into the OpenSSL 3 prefix.
-          # Unlink the obsolete formula before Homebrew upgrades build tools.
-          brew unlink openssl@1.1 || true
-          # Some runner images retain an orphaned symlink after the keg is gone.
-          # Only unlink that exact legacy link, never an installed executable.
-          openssl_link="$(brew --prefix)/bin/openssl"
-          if [ -L "$openssl_link" ] && [ "$(readlink "$openssl_link")" = "$(brew --prefix)/opt/openssl@1.1/bin/openssl" ]; then
-            unlink "$openssl_link"
-          fi
-          missing=()
-          command -v ldid >/dev/null || missing+=(ldid)
-          command -v gmake >/dev/null || missing+=(make)
-          if [ "${#missing[@]}" -gt 0 ]; then
-            HOMEBREW_NO_INSTALL_UPGRADE=1 brew install "${missing[@]}"
+          # Pin the upstream standalone signer. Homebrew no longer bottles
+          # ldid on Intel and its source-only dependency fetch can stall.
+          mkdir -p "$RUNNER_TEMP/tiktok-tools"
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 180 \
+            https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64 \
+            -o "$RUNNER_TEMP/tiktok-tools/ldid"
+          echo "d15baf446b7908b202210f3d852e8ba794c6fba4d7f83fe55f9db89b2a2ff9f6  $RUNNER_TEMP/tiktok-tools/ldid" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/tiktok-tools/ldid"
+          echo "$RUNNER_TEMP/tiktok-tools" >> "$GITHUB_PATH"
+          if ! command -v gmake >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_UPGRADE=1 brew install --force-bottle make
           fi
       - name: Build
         env:
