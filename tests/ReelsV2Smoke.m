@@ -81,6 +81,26 @@ static FixtureRecorder *gRecorder;
 @interface TTPlayerView:UIView @end
 @implementation TTPlayerView @end
 
+// Source-backed end-of-video native pipeline fixture. Hooks are installed by
+// dlopen exactly as they are for TikTok, not by calling a test-only entrypoint.
+@interface AWENewFeedTableViewController:UIViewController
+@property(nonatomic) NSUInteger advances;
+@end
+@implementation AWENewFeedTableViewController
+- (void)scrollToNextVideo{self.advances++;}
+@end
+@interface FixturePlayerContainer:NSObject
+@property(nonatomic,strong) UIViewController *parentViewController;
+@end
+@implementation FixturePlayerContainer @end
+@interface AWEPlayVideoPlayerController:NSObject
+@property(nonatomic,strong) FixturePlayerContainer *container;
+@property(nonatomic) NSUInteger loops;
+@end
+@implementation AWEPlayVideoPlayerController
+- (void)playerWillLoopPlaying:(id)player{self.loops++;}
+@end
+
 static UIImage *Bundled(NSString *name){return [UIImage imageWithContentsOfFile:[NSBundle.mainBundle pathForResource:name ofType:nil]];}
 static UIImageView *Symbol(NSString *name,CGFloat size){UIImageView *v=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightSemibold]]];v.tintColor=UIColor.whiteColor;v.contentMode=UIViewContentModeCenter;return v;}
 static UILabel *Label(NSString *text,CGFloat size,UIFontWeight w){UILabel *l=[UILabel new];l.text=text;l.textColor=UIColor.whiteColor;l.font=[UIFont systemFontOfSize:size weight:w];l.textAlignment=NSTextAlignmentCenter;return l;}
@@ -191,6 +211,27 @@ static void RunTests(UIWindow *w){
     UIView *root=w.rootViewController.view;CGFloat W=w.bounds.size.width,H=w.bounds.size.height;NSString *L=gRTL?@"AR":@"EN";
     SetMode(0);SetBg(0);Apply(w);
     UIView *surface=Find(root,@"reelsv2.surface");Check(surface!=nil,[L stringByAppendingString:@" overlay attached"]);
+    UISwitch *autoSwitch=(id)Find(root,@"reelsv2.autoScroll");UIView *creator=Find(root,@"reelsv2.creator");
+    Check(autoSwitch&&!autoSwitch.hidden&&creator&&!creator.hidden,[L stringByAppendingString:@" visible auto-scroll switch and creator avatar"]);
+    Check(CGRectGetMaxY(WR(Find(root,@"reelsv2.autoPanel")))<CGRectGetMinY(WR(creator))&&fabs(CGRectGetMidX(WR(autoSwitch))-CGRectGetMidX(WR(creator)))<2,[L stringByAppendingString:@" small switch directly above creator on native rail side"]);
+    Check([autoSwitch.accessibilityLabel isEqualToString:gRTL?@"تمرير تلقائي":@"Auto-scroll"],[L stringByAppendingString:@" switch label localized"]);
+    AWENewFeedTableViewController *nativeFeed=[AWENewFeedTableViewController new];nativeFeed.view=root;
+    AWEPlayVideoPlayerController *nativePlayer=[AWEPlayVideoPlayerController new];nativePlayer.container=[FixturePlayerContainer new];nativePlayer.container.parentViewController=nativeFeed;
+    autoSwitch.on=NO;[autoSwitch sendActionsForControlEvents:UIControlEventValueChanged];
+    [nativePlayer playerWillLoopPlaying:nil];Check(nativeFeed.advances==0&&nativePlayer.loops==1,[L stringByAppendingString:@" OFF keeps original native video looping"]);
+    autoSwitch.on=YES;[autoSwitch sendActionsForControlEvents:UIControlEventValueChanged];Apply(w);
+    Check([NSUserDefaults.standardUserDefaults boolForKey:@"tt.extra.autoScroll"]&&autoSwitch.on,[L stringByAppendingString:@" ON persists across rail redraw"]);
+    Check(nativeFeed.advances==0,[L stringByAppendingString:@" enabling does not skip unfinished video"]);
+    [nativePlayer playerWillLoopPlaying:nil];Check(nativeFeed.advances==1&&nativePlayer.loops==1,[L stringByAppendingString:@" end-of-video advances using native scrollToNextVideo"]);
+    nativePlayer.container.parentViewController=[AWENewFeedTableViewController new];
+    [nativePlayer playerWillLoopPlaying:nil];Check(nativePlayer.loops==2,[L stringByAppendingString:@" detached feed does not advance"]);
+    void (*restore)(UIWindow *)=dlsym(RTLD_DEFAULT,"TTReference69Restore");
+    // The production library is RTLD_LOCAL, resolve through its original handle.
+    void *loaded=dlopen([NSBundle.mainBundle pathForResource:@"After" ofType:@"dylib"].UTF8String,RTLD_NOW);
+    restore=dlsym(loaded,"TTReference69Restore");if(restore)restore(w);Apply(w);surface=Find(root,@"reelsv2.surface");
+    autoSwitch=(id)Find(root,@"reelsv2.autoScroll");Check(autoSwitch.on,[L stringByAppendingString:@" persisted ON survives full overlay recreation"]);
+    autoSwitch.on=NO;[autoSwitch sendActionsForControlEvents:UIControlEventValueChanged];Apply(w);
+    Check(![NSUserDefaults.standardUserDefaults boolForKey:@"tt.extra.autoScroll"],[L stringByAppendingString:@" OFF persists too"]);
     NSArray *ids=@[@"home",@"friends",@"create",@"inbox",@"profile"];
     CGFloat lastX=-1;BOOL ordered=YES;for(NSString *i in ids){UIView *t=Find(root,[@"reelsv2." stringByAppendingString:i]);CGFloat x=CGRectGetMidX(WR(t));if(!t||x<=lastX)ordered=NO;lastX=x;}
     Check(ordered,[L stringByAppendingString:@" bar order physical LTR: Home, Friends, Create, Inbox, Profile"]);
@@ -277,6 +318,7 @@ static void RunState(UIWindow *w){
     NSString *lang=gRTL?@"ar":@"en";NSString *name=[NSString stringWithFormat:@"%@-%@-%@",gTweak,lang,gState];
     NSDictionary *modes=@{@"idle":@0,@"idle-solid":@0,@"scroll-default":@0,@"scroll-shrink":@1,@"scroll-single":@2,@"scroll-hide":@3,@"scroll-transparent":@4,@"settings":@0};
     SetMode([modes[gState] integerValue]);SetBg([gState isEqualToString:@"idle-solid"]?1:0);
+    [NSUserDefaults.standardUserDefaults setBool:[gState isEqualToString:@"auto-on"] forKey:@"tt.extra.autoScroll"];
     gFeed.contentOffset=CGPointZero;Apply(w);Spin(.6);Apply(w);
     if([gState isEqualToString:@"settings"]){
         UIViewController *vc=[UIViewController new];vc.view.backgroundColor=UIColor.systemBackgroundColor;vc.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;

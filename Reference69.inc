@@ -211,6 +211,17 @@ RR69_PHYSICAL_LTR
 @property(nonatomic,weak) RR69State *owner;
 @end
 @class RR69FeedObserver;
+// Same persisted setting consumed by playerWillLoopPlaying: in Tweak.x. That
+// existing hook calls TikTok's scrollToNextVideo, not a timer or synthetic swipe.
+@interface RR69AutoSwitch:UISwitch
+@end
+@implementation RR69AutoSwitch
+RR69_PHYSICAL_LTR
+- (void)changed:(UISwitch *)sender {
+    [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:@"tt.extra.autoScroll"];
+    self.accessibilityValue=sender.on?RR69Text(@"On",@"مفعّل"):RR69Text(@"Off",@"متوقف");
+}
+@end
 @interface RR69State:NSObject
 @property(nonatomic,strong) RR69Surface *surface;
 @property(nonatomic,strong) RR69FeedObserver *feedObserver;
@@ -221,6 +232,10 @@ RR69_PHYSICAL_LTR
 @property(nonatomic,strong) RR69Button *circleButton;
 @property(nonatomic,strong) NSMutableArray<RR69Button *> *tabs,*actions,*top;
 @property(nonatomic,strong) RR69ImageView *music;
+@property(nonatomic,strong) RR69View *autoPanel;
+@property(nonatomic,strong) RR69AutoSwitch *autoSwitch;
+@property(nonatomic,strong) RR69Label *autoLabel;
+@property(nonatomic,strong) RR69Button *creator;
 @property(nonatomic,strong) NSMapTable<UIView *,id> *masks;
 @property(nonatomic,strong) NSMapTable<UIView *,NSDictionary *> *moves,*narrowed;
 @property(nonatomic,strong) NSMapTable<UIView *,UIGestureRecognizer *> *observers;
@@ -752,6 +767,19 @@ static RR69State *RR69Create(UIWindow *w){
     NSArray *railIds=@[@"like",@"comment",@"repost",@"send",@"menu",@"music"];
     NSArray *railImages=@[RR69Symbol(@"heart",25,UIImageSymbolWeightSemibold),RR69Symbol(@"bubble.right",24,UIImageSymbolWeightSemibold),RR69Symbol(@"arrow.2.squarepath",23,UIImageSymbolWeightSemibold),RR69Symbol(@"paperplane",23,UIImageSymbolWeightSemibold),RR69MenuGlyph(29),[UIImage new]];
     for(NSUInteger i=0;i<6;i++){RR69Button *b=RR69Make(s,s.rail,railIds[i],railImages[i],29,YES);[s.actions addObject:b];}
+    s.creator=RR69Make(s,s.surface,@"creator",nil,40,NO);
+    s.creator.icon.layer.cornerRadius=20;s.creator.icon.clipsToBounds=YES;
+    [s.actions addObject:s.creator];
+    s.autoPanel=[RR69View new];s.autoPanel.accessibilityIdentifier=@"reelsv2.autoPanel";[s.surface addSubview:s.autoPanel];
+    s.autoSwitch=[RR69AutoSwitch new];s.autoSwitch.accessibilityIdentifier=@"reelsv2.autoScroll";
+    s.autoSwitch.onTintColor=UIColor.systemGreenColor;
+    [s.autoSwitch addTarget:s.autoSwitch action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
+    [s.autoPanel addSubview:s.autoSwitch];
+    s.autoLabel=[RR69Label new];s.autoLabel.textAlignment=NSTextAlignmentCenter;
+    s.autoLabel.font=[UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];s.autoLabel.textColor=UIColor.whiteColor;
+    s.autoLabel.adjustsFontSizeToFitWidth=YES;s.autoLabel.minimumScaleFactor=.75;s.autoLabel.userInteractionEnabled=NO;
+    s.autoLabel.layer.shadowColor=UIColor.blackColor.CGColor;s.autoLabel.layer.shadowOpacity=.7;s.autoLabel.layer.shadowRadius=2;
+    [s.autoPanel addSubview:s.autoLabel];
     s.music=[RR69ImageView new];s.music.contentMode=UIViewContentModeScaleAspectFill;s.music.clipsToBounds=YES;s.music.layer.cornerRadius=6;s.music.layer.borderWidth=1.5;s.music.layer.borderColor=UIColor.whiteColor.CGColor;s.music.userInteractionEnabled=NO;[s.actions[5] addSubview:s.music];
     s.top=[NSMutableArray new];
     [s.top addObject:RR69Make(s,s.surface,@"header.create",RR69Symbol(@"plus",24,UIImageSymbolWeightMedium),26,NO)];
@@ -792,6 +820,16 @@ static void RR69Diagnose(UIWindow *w,RR69State *s,NSString *method,NSString *evi
 }
 // Arabic captions are right-aligned and reach the screen edge (TikTok's own rail sits on
 // the left in RTL). Keep them physically left of our right rail. Restored on release.
+// Prefer a named native avatar view. Circular image fallback is restricted to
+// the native action rail, so a random feed thumbnail cannot become the creator.
+static UIView *RR69Creator(UIView *rail,NSUInteger depth){
+    if(!rail||depth>6)return nil;
+    NSString *name=NSStringFromClass(rail.class).lowercaseString;
+    if([name containsString:@"avatar"]||[name containsString:@"headimage"])return rail;
+    for(UIView *v in rail.subviews){UIView *found=RR69Creator(v,depth+1);if(found)return found;}
+    if([rail isKindOfClass:UIImageView.class]&&rail.bounds.size.width>=32&&rail.bounds.size.width<=80&&rail.layer.cornerRadius>=rail.bounds.size.width*.4)return rail;
+    return nil;
+}
 static void RR69ClearCaption(RR69State *s,UIView *rail,UIView *host,CGRect railRect){
     if(!rail||CGRectIsEmpty(railRect))return;
     CGFloat W=host.bounds.size.width,H=host.bounds.size.height,limit=CGRectGetMinX(railRect)-8*RR69K(s);
@@ -859,6 +897,25 @@ __attribute__((visibility("default"))) void TTReference69Apply(UIWindow *w){
     RR69Place(s.gradient,CGRectMake(0,H-111*k,W,111*k));s.gradient.hidden=!s.feed;
     CGFloat railTop=H-(932-445)*k;
     CGRect railRect=CGRectMake(385*k,railTop,29*k,375*k);RR69Place(s.rail,railRect);s.rail.hidden=!s.feed;
+    // Native rail side is authoritative in both languages; no language-based
+    // mirroring assumption. Keep the switch immediately above the creator.
+    UIView *creator=RR69Creator(rail,0);CGFloat cx=CGRectGetMidX(railRect);
+    if(rail){CGRect nr=[rail convertRect:rail.bounds toView:host];
+        if(CGRectGetMidX(nr)<W*.25)cx=30*k;else if(CGRectGetMidX(nr)>W*.75)cx=W-30*k;}
+    CGFloat creatorY=railTop-67*k;
+    RR69Place(s.creator,CGRectMake(cx-22*k,creatorY,44*k,44*k));
+    RR69Bind(s,s.creator,creator,NO);s.creator.hidden=!s.feed||!creator;
+    [s.creator setIconImage:RR69FirstImage(creator,0)];s.creator.iconSize=40*k;
+    s.creator.accessibilityLabel=RR69Text(@"Creator profile",@"الملف الشخصي للمنشئ");
+    RR69Place(s.autoPanel,CGRectMake(cx-32*k,creatorY-64*k,64*k,60*k));
+    s.autoPanel.hidden=!s.feed||!creator;
+    s.autoLabel.text=RR69Text(@"Auto-scroll",@"تمرير تلقائي");
+    s.autoSwitch.accessibilityLabel=s.autoLabel.text;
+    [s.autoSwitch setOn:[NSUserDefaults.standardUserDefaults boolForKey:@"tt.extra.autoScroll"] animated:NO];
+    s.autoSwitch.accessibilityValue=s.autoSwitch.on?RR69Text(@"On",@"مفعّل"):RR69Text(@"Off",@"متوقف");
+    s.autoSwitch.transform=CGAffineTransformMakeScale(.65*k,.65*k);
+    RR69Place(s.autoSwitch,CGRectMake(6.5,4,51,31));
+    RR69Place(s.autoLabel,CGRectMake(0,32*k,64*k,16*k));
     CGRect nativeBarRect=[bar convertRect:bar.bounds toView:host];
     s.swallowBar=CGRectUnion(nativeBarRect,CGRectMake(0,H-(82+8)*k,W,(82+8)*k));
     s.swallowRail=rail?CGRectInset([rail convertRect:rail.bounds toView:host],-6,-6):CGRectZero;

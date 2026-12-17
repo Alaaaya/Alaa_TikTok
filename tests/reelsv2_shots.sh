@@ -79,7 +79,7 @@ shot() { # tweak lang state
   if [ -f "$CONTAINER/Documents/ready-$name" ]; then xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 && echo "shot $name"; else echo "MISSING $name"; fi
 }
 for L in en ar; do
-  for S in idle idle-solid scroll-default scroll-shrink scroll-single scroll-hide scroll-transparent settings; do shot after $L $S; done
+  for S in idle auto-on idle-solid scroll-default scroll-shrink scroll-single scroll-hide scroll-transparent settings; do shot after $L $S; done
   for S in idle scroll-shrink scroll-single; do shot before $L $S; done
 done
 xcrun simctl terminate "$UDID" test.alaa.reelsv2 >/dev/null 2>&1 || true
