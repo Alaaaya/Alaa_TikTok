@@ -238,7 +238,8 @@ static void RunTests(UIWindow *w){
     UIView *switchHit=[w hitTest:CGPointMake(CGRectGetMidX(WR(autoSwitch)),CGRectGetMidY(WR(autoSwitch))) withEvent:nil];
     BOOL switchReachable=NO;for(UIView *v=switchHit;v;v=v.superview)if(v==autoSwitch)switchReachable=YES;
     Check(switchReachable,[L stringByAppendingString:@" physical hit-test reaches auto-scroll switch"]);
-    AWENewFeedTableViewController *nativeFeed=[AWENewFeedTableViewController new];nativeFeed.view=root;
+    // Keep root owned by its original controller; the native feed only needs a window-attached view.
+    AWENewFeedTableViewController *nativeFeed=[AWENewFeedTableViewController new];nativeFeed.view=[[UIView alloc] initWithFrame:CGRectZero];[root addSubview:nativeFeed.view];
     AWEPlayVideoPlayerController *nativePlayer=[AWEPlayVideoPlayerController new];nativePlayer.container=[FixturePlayerContainer new];nativePlayer.container.parentViewController=nativeFeed;
     autoSwitch.on=NO;[autoSwitch sendActionsForControlEvents:UIControlEventValueChanged];
     [nativePlayer playerWillLoopPlaying:nil];Check(nativeFeed.advances==0&&nativePlayer.loops==1,[L stringByAppendingString:@" OFF keeps original native video looping"]);
