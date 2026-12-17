@@ -340,7 +340,12 @@ static void RunTests(UIWindow *w){
     Check([NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.barBackground"]==1,[L stringByAppendingString:@" background option persists"]);
     SetMode(0);SetBg(0);
     UIViewController *appearance=AppearanceController();appearance.modalPresentationStyle=UIModalPresentationOverFullScreen;
-    [w.rootViewController presentViewController:appearance animated:NO completion:nil];Spin(1.2);[appearance.view layoutIfNeeded];Spin(.2);
+    [w.rootViewController presentViewController:appearance animated:NO completion:nil];Spin(.2);
+    UIView *animatedPanel=[appearance valueForKey:@"panel"];
+    NSDate *entranceDeadline=[NSDate dateWithTimeIntervalSinceNow:5];
+    while(animatedPanel.layer.animationKeys.count&&entranceDeadline.timeIntervalSinceNow>0)Spin(.05);
+    Check(animatedPanel.layer.animationKeys.count==0,[L stringByAppendingString:@" appearance entrance animation settles before physical interaction"]);
+    [appearance.view layoutIfNeeded];Spin(.1);
     UIView *sheet=Find(appearance.view,@"appearance.sheet");
     UIButton *close=[appearance valueForKey:@"closeButton"];UILabel *appearanceTitle=[appearance valueForKey:@"pageTitle"];
     CGRect closeRect=[close convertRect:close.bounds toView:w],titleRect=[appearanceTitle convertRect:appearanceTitle.bounds toView:w],sheetRect=[sheet convertRect:sheet.bounds toView:w];
@@ -350,8 +355,19 @@ static void RunTests(UIWindow *w){
     Check(closeHit==close||[closeHit isDescendantOfView:close],[L stringByAppendingString:@" physical sheet hit-test reaches close button"]);
 
     Check([sheet isKindOfClass:UIVisualEffectView.class]&&((UIVisualEffectView *)sheet).effect!=nil,[L stringByAppendingString:@" real appearance sheet uses live glass material"]);
+    Class glassType=NSClassFromString(@"UIGlassEffect");
+    Check(!glassType||[((UIVisualEffectView *)sheet).effect isKindOfClass:glassType],[L stringByAppendingString:@" appearance uses native Liquid Glass when the runtime supports it"]);
+
     UISegmentedControl *appearanceScroll=(id)Find(appearance.view,@"reference69.scrollMode"),*appearanceBg=(id)Find(appearance.view,@"reference69.barBackground");
     Check(appearanceScroll.numberOfSegments==5&&appearanceBg.numberOfSegments==2,[L stringByAppendingString:@" redesigned appearance keeps scroll and background options"]);
+    BOOL fits=YES;CGFloat segmentWidth=appearanceScroll.bounds.size.width/5.0;
+    for(NSUInteger index=0;index<5;index++){
+        NSString *caption=[appearanceScroll titleForSegmentAtIndex:index];
+        CGFloat textWidth=[caption sizeWithAttributes:@{NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]}].width;
+        if(textWidth+12>segmentWidth)fits=NO;
+    }
+    Check(fits,[L stringByAppendingString:@" all five appearance scroll option titles fit without ellipsis"]);
+
     appearanceScroll.selectedSegmentIndex=4;[appearanceScroll sendActionsForControlEvents:UIControlEventValueChanged];
     appearanceBg.selectedSegmentIndex=1;[appearanceBg sendActionsForControlEvents:UIControlEventValueChanged];
     Check([NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.scrollMode"]==4&&[NSUserDefaults.standardUserDefaults integerForKey:@"tt.reference69.barBackground"]==1,[L stringByAppendingString:@" redesigned material pickers preserve callbacks"]);
@@ -377,7 +393,8 @@ static void RunTests(UIWindow *w){
         for(NSUInteger wait=0;wait<40&&!dismissed;wait++)Spin(.05);
         Check(dismissed&&appearance.presentedViewController==nil,[L stringByAppendingFormat:@" %@ picker dismissal completes before next action",identifier]);
     }
-    [appearance dismissViewControllerAnimated:NO completion:nil];Spin(.2);
+    [close sendActionsForControlEvents:UIControlEventTouchUpInside];Spin(.8);
+    Check(appearance.presentingViewController==nil,[L stringByAppendingString:@" physical close button action dismisses the appearance sheet"]);
     SetMode(0);SetBg(0);
 }
 
